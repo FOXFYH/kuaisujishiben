@@ -678,6 +678,11 @@ function partialRefreshRecords() {
   renderRecords();   // 只重绘列表
   renderStarPage();  // 同步刷新收藏页
   renderTrashPage(); // 同步刷新回收站
+  // 同步回来的系统项（学生/负责人/状态）也要立刻生效
+  const pt = getPeopleText(), lt = getLeaderText(), st = getStatusText();
+  if (pt !== window.__kx_pt) { window.__kx_pt = pt; renderPeople(); }
+  if (lt !== window.__kx_lt) { window.__kx_lt = lt; loadLeaderSelect(); }
+  if (st !== window.__kx_st) { window.__kx_st = st; loadLv1(); }
 }
 // ==========================================================
 
