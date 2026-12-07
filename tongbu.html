@@ -124,6 +124,11 @@
   </div>
 
   <div class="section">
+    <label>📡 同步收发记录（一问一答，按页）</label>
+    <div id="kxLogBox" class="log-box">暂无同步问答记录</div>
+  </div>
+
+  <div class="section">
     <label>🔌 WebSocket 日志</label>
     <div id="wsLog" class="log-box">等待WebSocket消息...</div>
   </div>
@@ -144,7 +149,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.05"; // 与云端脚本 快速记事.js 同号；1.05：云端读取批量提速
+const JIAOBEN_BANBEN = "1.06"; // 与云端脚本 快速记事.js 同号；1.06：按页同步
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -168,6 +173,35 @@ const STORAGE_KEYS = {
 // 记录级同步：一条记录一行；公共 WebSocket 暂不启用，靠轮询
 const KX_MODE = true;
 const KX_USE_WS = false;
+
+// 分页：最小单位=页，一页一次问答；默认第1页10条，上限20
+const PAGE_KEY = "ksjsb_page", SIZE_KEY = "ksjsb_size", TOTAL_KEY = "ksjsb_total",
+  PAGES_KEY = "ksjsb_pages_total", PIDS_KEY = "ksjsb_page_ids", LOG_KEY = "ksjsb_sync_log";
+function getPageNo() { const n = parseInt(localStorage.getItem(PAGE_KEY), 10); return n > 0 ? n : 1; }
+function getPageSize() { return parseInt(localStorage.getItem(SIZE_KEY), 10) === 20 ? 20 : 10; }
+function kxLogAdd(o) {
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(LOG_KEY) || "[]") || []; } catch (e) { arr = []; }
+  arr.push(o);
+  if (arr.length > 300) arr = arr.slice(arr.length - 300);
+  try { localStorage.setItem(LOG_KEY, JSON.stringify(arr)); } catch (e) { }
+  renderKXLog();
+}
+function renderKXLog() {
+  const box = document.getElementById("kxLogBox");
+  if (!box) return;
+  let arr = [];
+  try { arr = JSON.parse(localStorage.getItem(LOG_KEY) || "[]") || []; } catch (e) { arr = []; }
+  if (!arr.length) { box.innerText = "暂无同步问答记录"; return; }
+  const lines = [];
+  for (let i = Math.max(0, arr.length - 50); i < arr.length; i++) {
+    const x = arr[i];
+    lines.push("[" + x.时间 + "] 第" + x.页码 + "页/" + x.每页 + "条 · 发" + x.发送
+      + " · 收" + x.返回 + " · 共" + x.总数 + " · " + x.耗时 + "ms · 码" + x.码
+      + (x.冲突 ? " · 冲突" + x.冲突 : ""));
+  }
+  box.innerText = lines.join("\n");
+}
 
 // 跨标签页同步互斥锁
 const CROSSTAB_LOCK = "ksjsb_sync_lock";
@@ -387,6 +421,8 @@ async function doSyncKX(isAuto, isRetry) {
     if (!r.updatedAt) { r.updatedAt = stamp; needSave = true; }
     if (!r._s) { r._s = 1; needSave = true; }
     if (!r._e) { r._e = r._s; needSave = true; }
+    const dirty = !!r._dirty || !!r.deleted || Number(r._s) !== Number(r._e);
+    if (!dirty) continue;
     if (r.deleted) tombs.push(r); else active.push(r);
   }
   if (needSave) localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(records));
@@ -416,10 +452,13 @@ async function doSyncKX(isAuto, isRetry) {
 
   const argv = {
     "操作": "同步", "用户名": user, "凭证": cred, "LSID": getLSID(),
+    "页码": getPageNo(), "每页": getPageSize(),
     "记录": active, "墓碑": tombs, "系统": sys, "强制": force, "强制系统": forceSys
   };
   const body = { webhookUrl: WEBHOOK_URL, message: { Context: { argv: argv } } };
   logSend.innerText = JSON.stringify(body, null, 2);
+
+  const t0 = Date.now();
 
   try {
     const res = await fetch(API_URL, {
@@ -448,13 +487,22 @@ async function doSyncKX(isAuto, isRetry) {
     }
 
     const code = Number(r.TZbianhao);
+    const logOne = function (c) {
+      kxLogAdd({
+        时间: stamp.slice(8, 10) + ":" + stamp.slice(10, 12) + ":" + stamp.slice(12, 14),
+        页码: r["页码"] || getPageNo(), 每页: r["每页"] || getPageSize(),
+        发送: active.length + tombs.length, 返回: (r["记录"] || []).length,
+        总数: r["总条数"] || 0, 耗时: Date.now() - t0, 码: c, 冲突: (r["冲突"] || []).length
+      });
+    };
     if (code === 501) {
       applyKX(r);
       localStorage.removeItem("jichibang_force");
       localStorage.removeItem("jichibang_force_sys");
       const st = r["统计"] || {};
       setStatus("【501】同步完成：新增" + (st["新增"] || 0) + " 更新" + (st["更新"] || 0)
-        + " 跳过" + (st["跳过"] || 0));
+        + " 跳过" + (st["跳过"] || 0) + "（第" + (r["页码"] || 1) + "/" + (r["总页数"] || 1) + "页，共" + (r["总条数"] || 0) + "条）");
+      logOne(501);
       if (r["冲突"] && r["冲突"].length) {
         appendWsLog("⚠️ 有 " + r["冲突"].length + " 条需要手动处理");
         setStatus("【501】同步完成，但 " + r["冲突"].length + " 条与他人同时修改，请选择覆盖方向", "warn");
@@ -462,10 +510,13 @@ async function doSyncKX(isAuto, isRetry) {
       }
     } else if (code === 200) {
       applyKX(r);
+      logOne(200);
       setStatus("【200】" + (r.tongzhi || "读取成功"));
     } else if (code === 103) {
+      logOne(103);
       setStatus("【103】登录凭证失效，请退出后重新登录", "error");
     } else {
+      logOne(code);
       setStatus("[" + code + "] " + (r.tongzhi || "同步失败"), "error");
     }
   } catch (e) {
@@ -507,22 +558,40 @@ function applyKX(r) {
   const localById = {};
   localAll.forEach(x => { if (x && x.id) localById[x.id] = x; });
 
-  const out = [], seen = {};
-  const server = r["记录"] || [];
-  for (let i = 0; i < server.length; i++) {
-    const sr = server[i];
-    if (!sr || !sr.id) continue;
-    if (cRec[String(sr.id)]) {
-      if (localById[sr.id]) { out.push(localById[sr.id]); seen[sr.id] = 1; }
-      continue;
-    }
-    out.push(kxNorm(sr));
-    seen[sr.id] = 1;
-  }
+  // 本机提交被服务端接受：以服务端新号为准，清掉脏标记
+  (r["已更新"] || []).forEach(function (x) {
+    if (!x || !x.id) return;
+    const n = kxNorm(x);
+    n._dirty = false;
+    localById[n.id] = n;
+  });
+  // 本页记录：服务端真值；冲突项保留本地版本
+  (r["记录"] || []).forEach(function (x) {
+    if (!x || !x.id) return;
+    if (cRec[String(x.id)]) return;
+    const n = kxNorm(x);
+    n._dirty = false;
+    localById[n.id] = n;
+  });
+
+  const out = [];
+  const seen = {};
+  for (const id in localById) { out.push(localById[id]); seen[id] = 1; }
   localAll.forEach(x => {
     if (x && x.id && !seen[x.id]) out.push(x);
   });
   localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(out));
+
+  // 分页状态：记下本页 ID 顺序与总数，主界面按页取
+  if (r["总条数"] !== undefined) {
+    localStorage.setItem(TOTAL_KEY, String(r["总条数"] || 0));
+    localStorage.setItem(PAGES_KEY, String(r["总页数"] || 1));
+    if (r["页码"]) localStorage.setItem(PAGE_KEY, String(r["页码"]));
+    let ids = {};
+    try { ids = JSON.parse(localStorage.getItem(PIDS_KEY) || "{}") || {}; } catch (e) { ids = {}; }
+    ids[String(r["页码"] || getPageNo())] = (r["记录"] || []).map(x => x.id);
+    localStorage.setItem(PIDS_KEY, JSON.stringify(ids));
+  }
 
   if (r["系统"]) {
     const map = { people: STORAGE_KEYS.people, leader: STORAGE_KEYS.leader, status4: STORAGE_KEYS.status4 };
@@ -1225,6 +1294,16 @@ window.addEventListener('message', function (e) {
     doSync("", false);
     return;
   }
+  // 父页面切换分页：一次只取这一页
+  if (e.data && e.data.type === 'kxGotoPage') {
+    const p = Math.max(1, parseInt(e.data.page, 10) || 1);
+    const sz = parseInt(e.data.size, 10) === 20 ? 20 : 10;
+    localStorage.setItem(PAGE_KEY, String(p));
+    localStorage.setItem(SIZE_KEY, String(sz));
+    appendWsLog("📄 父页面翻页：第 " + p + " 页，每页 " + sz + " 条");
+    doSyncKX(false);
+    return;
+  }
   // 父页面顶层对话框传回的人工处置选择
   if (e.data && e.data.type === 'kjsbConflictChoice') {
     appendWsLog("📢 用户在主页面选择了处置方式：" + (e.data.action || "稍后处理"));
@@ -1257,6 +1336,10 @@ window.addEventListener('message', function (e) {
 
 window.onload = function () {
   refreshVersion();
+  renderKXLog();
+  // 页面打开只显示第一页；默认每页10条（上限20）
+  if (window.parent !== window) localStorage.setItem(PAGE_KEY, "1");
+  if (!localStorage.getItem(SIZE_KEY)) localStorage.setItem(SIZE_KEY, "10");
   document.getElementById("yonghuID").value = getYonghuID();
   if (isUserLoggedIn()) {
     setStatus("就绪");
