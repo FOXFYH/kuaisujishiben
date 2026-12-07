@@ -144,7 +144,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.03"; // 与云端脚本 快速记事.js 同号；1.03：记录级同步（一条记录一行）
+const JIAOBEN_BANBEN = "1.04"; // 与云端脚本 快速记事.js 同号；1.04：起点号/终点号冲突协议
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -380,11 +380,14 @@ async function doSyncKX(isAuto, isRetry) {
   try { records = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []; } catch (e) { records = []; }
   const stamp = now14();
   let needSave = false;
+  const active = [], tombs = [];
   for (let i = 0; i < records.length; i++) {
-    if (records[i] && records[i].id && !records[i].updatedAt) {
-      records[i].updatedAt = stamp;
-      needSave = true;
-    }
+    const r = records[i];
+    if (!r || !r.id) continue;
+    if (!r.updatedAt) { r.updatedAt = stamp; needSave = true; }
+    if (!r._s) { r._s = 1; needSave = true; }
+    if (!r._e) { r._e = r._s; needSave = true; }
+    if (r.deleted) tombs.push(r); else active.push(r);
   }
   if (needSave) localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(records));
 
@@ -396,12 +399,24 @@ async function doSyncKX(isAuto, isRetry) {
     let mt = localStorage.getItem(key + "_mtime") || "";
     if (!mt && val !== "") { mt = stamp; localStorage.setItem(key + "_mtime", mt); }
     if (val === "" && !mt) continue;
-    sys[k] = { "值": val, "修改时间": mt || stamp };
+    let s = Number(localStorage.getItem(key + "_s") || 0);
+    let e = Number(localStorage.getItem(key + "_e") || 0);
+    if (!s) s = 1;
+    if (!e) e = s;
+    const last = localStorage.getItem(key + "_y");
+    if (last === null) localStorage.setItem(key + "_y", val);
+    else if (last !== val) e = Math.max(e, s) + 1;
+    sys[k] = { "值": val, "修改时间": mt || stamp, "_s": s, "_e": e };
   }
+
+  let force = [];
+  try { force = JSON.parse(localStorage.getItem("jichibang_force") || "[]") || []; } catch (e) { force = []; }
+  let forceSys = [];
+  try { forceSys = JSON.parse(localStorage.getItem("jichibang_force_sys") || "[]") || []; } catch (e) { forceSys = []; }
 
   const argv = {
     "操作": "同步", "用户名": user, "凭证": cred, "LSID": getLSID(),
-    "记录": records, "系统": sys
+    "记录": active, "墓碑": tombs, "系统": sys, "强制": force, "强制系统": forceSys
   };
   const body = { webhookUrl: WEBHOOK_URL, message: { Context: { argv: argv } } };
   logSend.innerText = JSON.stringify(body, null, 2);
@@ -435,12 +450,15 @@ async function doSyncKX(isAuto, isRetry) {
     const code = Number(r.TZbianhao);
     if (code === 501) {
       applyKX(r);
+      localStorage.removeItem("jichibang_force");
+      localStorage.removeItem("jichibang_force_sys");
       const st = r["统计"] || {};
       setStatus("【501】同步完成：新增" + (st["新增"] || 0) + " 更新" + (st["更新"] || 0)
         + " 跳过" + (st["跳过"] || 0));
       if (r["冲突"] && r["冲突"].length) {
-        appendWsLog("⚠️ 有 " + r["冲突"].length + " 条记录发生并发冲突，已保留云端版本");
-        setStatus("【501】同步完成，但 " + r["冲突"].length + " 条与他人同时修改，已采用云端版本", "warn");
+        appendWsLog("⚠️ 有 " + r["冲突"].length + " 条需要手动处理");
+        setStatus("【501】同步完成，但 " + r["冲突"].length + " 条与他人同时修改，请选择覆盖方向", "warn");
+        showKXConflicts(r["冲突"]);
       }
     } else if (code === 200) {
       applyKX(r);
@@ -466,29 +484,183 @@ async function doSyncKX(isAuto, isRetry) {
   }
 }
 
+function kxNorm(rec) {
+  const c = Object.assign({}, rec);
+  const e = Number(c._e) || Number(c._s) || 1;
+  c._s = e;
+  c._e = e;
+  return c;
+}
+
 function applyKX(r) {
   if (!r) return;
-  if (r["记录"] && r["记录"].length) {
-    localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(r["记录"]));
-  } else {
-    let localLen = 0;
-    try { localLen = (JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []).length; } catch (e) { localLen = 0; }
-    if (localLen === 0) localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(r["记录"] || []));
+  const conflicts = r["冲突"] || [];
+  const cRec = {}, cSys = {};
+  for (let i = 0; i < conflicts.length; i++) {
+    const c = conflicts[i];
+    if (c.系统) { if (c.键) cSys[c.键] = 1; }
+    else if (c.id) cRec[String(c.id)] = 1;
   }
+
+  let localAll = [];
+  try { localAll = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []; } catch (e) { localAll = []; }
+  const localById = {};
+  localAll.forEach(x => { if (x && x.id) localById[x.id] = x; });
+
+  const out = [], seen = {};
+  const server = r["记录"] || [];
+  for (let i = 0; i < server.length; i++) {
+    const sr = server[i];
+    if (!sr || !sr.id) continue;
+    if (cRec[String(sr.id)]) {
+      if (localById[sr.id]) { out.push(localById[sr.id]); seen[sr.id] = 1; }
+      continue;
+    }
+    out.push(kxNorm(sr));
+    seen[sr.id] = 1;
+  }
+  localAll.forEach(x => {
+    if (x && x.id && !seen[x.id]) out.push(x);
+  });
+  localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(out));
+
   if (r["系统"]) {
     const map = { people: STORAGE_KEYS.people, leader: STORAGE_KEYS.leader, status4: STORAGE_KEYS.status4 };
     for (const k in map) {
+      if (cSys[k]) continue;
       const item = r["系统"][k];
       if (item && item["值"] !== undefined) {
+        const e = Number(item["终点号"]) || Number(item["起点号"]) || 1;
         localStorage.setItem(map[k], item["值"]);
         localStorage.setItem(map[k] + "_mtime", item["修改时间"] || "");
+        localStorage.setItem(map[k] + "_s", String(e));
+        localStorage.setItem(map[k] + "_e", String(e));
+        localStorage.setItem(map[k] + "_y", item["值"]);
       }
     }
   }
+
   const v = Math.max(getLocalVer(), getBediyunbanben()) + 1;
   localStorage.setItem(STORAGE_KEYS.bendibanben, String(v));
   localStorage.setItem(STORAGE_KEYS.bediyunbanben, String(v));
   notifyParentToRefresh();
+}
+
+let kxConflictsNow = [];
+function showKXConflicts(list) {
+  kxConflictsNow = list || [];
+  let box = document.getElementById("kxConflictBox");
+  if (!box) {
+    box = document.createElement("div");
+    box.id = "kxConflictBox";
+    box.style.cssText = "position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:99999;display:flex;align-items:center;justify-content:center;padding:16px;";
+    document.body.appendChild(box);
+  }
+  box.style.display = "flex";
+  box.innerHTML = "";
+  const panel = document.createElement("div");
+  panel.style.cssText = "background:#fff;border-radius:10px;max-width:640px;width:100%;max-height:80vh;overflow:auto;padding:16px;font-size:13px;box-shadow:0 10px 30px rgba(0,0,0,.25);";
+  const title = document.createElement("div");
+  title.style.cssText = "font-size:15px;font-weight:700;margin-bottom:8px;";
+  title.textContent = "同步冲突，请选择处理方式";
+  panel.appendChild(title);
+  const tip = document.createElement("div");
+  tip.style.cssText = "color:#666;margin-bottom:12px;line-height:1.6;";
+  tip.textContent = "本地起点号与云端终点号不一致，说明这条在别处已经改过。选择“覆盖服务器”会保留你本地这版；选择“采用服务器”会放弃本地这版。";
+  panel.appendChild(tip);
+
+  kxConflictsNow.forEach(function (c, idx) {
+    const row = document.createElement("div");
+    row.style.cssText = "border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:10px;";
+    const name = c.系统 ? ("系统配置：" + (c.键 || "")) : ("记录：" + (c.id || ""));
+    const h = document.createElement("div");
+    h.style.cssText = "font-weight:600;margin-bottom:4px;";
+    h.textContent = name;
+    row.appendChild(h);
+    const why = document.createElement("div");
+    why.style.cssText = "color:#c62828;margin-bottom:8px;";
+    why.textContent = c.原因 || "";
+    row.appendChild(why);
+    const btnF = document.createElement("button");
+    btnF.textContent = "覆盖服务器";
+    btnF.style.cssText = "margin-right:8px;padding:6px 12px;border:1px solid #c62828;background:#c62828;color:#fff;border-radius:6px;cursor:pointer;";
+    btnF.onclick = function () { kxResolve(idx, "force"); };
+    row.appendChild(btnF);
+    const btnS = document.createElement("button");
+    btnS.textContent = "采用服务器";
+    btnS.style.cssText = "margin-right:8px;padding:6px 12px;border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:6px;cursor:pointer;";
+    btnS.onclick = function () { kxResolve(idx, "server"); };
+    row.appendChild(btnS);
+    const btnL = document.createElement("button");
+    btnL.textContent = "稍后";
+    btnL.style.cssText = "padding:6px 12px;border:1px solid #bbb;background:#fff;border-radius:6px;cursor:pointer;";
+    btnL.onclick = function () { closeKXConflicts(); };
+    row.appendChild(btnL);
+    panel.appendChild(row);
+  });
+
+  const close = document.createElement("button");
+  close.textContent = "关闭";
+  close.style.cssText = "padding:6px 14px;border:1px solid #bbb;background:#fff;border-radius:6px;cursor:pointer;";
+  close.onclick = closeKXConflicts;
+  panel.appendChild(close);
+  box.appendChild(panel);
+}
+
+function closeKXConflicts() {
+  const box = document.getElementById("kxConflictBox");
+  if (box) box.style.display = "none";
+}
+
+function kxResolve(idx, action) {
+  const c = kxConflictsNow[idx];
+  if (!c) return;
+  if (action === "force") {
+    if (c.系统) {
+      let a = [];
+      try { a = JSON.parse(localStorage.getItem("jichibang_force_sys") || "[]") || []; } catch (e) { a = []; }
+      if (a.indexOf(c.键) < 0) a.push(c.键);
+      localStorage.setItem("jichibang_force_sys", JSON.stringify(a));
+    } else {
+      let a = [];
+      try { a = JSON.parse(localStorage.getItem("jichibang_force") || "[]") || []; } catch (e) { a = []; }
+      if (a.indexOf(c.id) < 0) a.push(c.id);
+      localStorage.setItem("jichibang_force", JSON.stringify(a));
+    }
+    kxConflictsNow.splice(idx, 1);
+    if (!kxConflictsNow.length) { closeKXConflicts(); doSyncKX(false); }
+    else showKXConflicts(kxConflictsNow);
+    return;
+  }
+  if (action === "server") {
+    if (c.系统) {
+      const map = { people: STORAGE_KEYS.people, leader: STORAGE_KEYS.leader, status4: STORAGE_KEYS.status4 };
+      const key = map[c.键];
+      const sv = c.云端 || {};
+      if (key && sv["值"] !== undefined) {
+        const e = Number(sv["终点号"]) || Number(sv["起点号"]) || 1;
+        localStorage.setItem(key, sv["值"]);
+        localStorage.setItem(key + "_mtime", sv["修改时间"] || "");
+        localStorage.setItem(key + "_s", String(e));
+        localStorage.setItem(key + "_e", String(e));
+        localStorage.setItem(key + "_y", sv["值"]);
+      }
+    } else {
+      let localAll = [];
+      try { localAll = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []; } catch (e) { localAll = []; }
+      const norm = kxNorm(c.云端 || {});
+      let found = false;
+      for (let i = 0; i < localAll.length; i++) {
+        if (localAll[i] && localAll[i].id === norm.id) { localAll[i] = norm; found = true; break; }
+      }
+      if (!found && norm.id) localAll.push(norm);
+      localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(localAll));
+    }
+    kxConflictsNow.splice(idx, 1);
+    notifyParentToRefresh();
+    if (!kxConflictsNow.length) closeKXConflicts();
+    else showKXConflicts(kxConflictsNow);
+  }
 }
 
 /* ======================= 核心同步 ======================= */
