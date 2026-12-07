@@ -976,6 +976,7 @@ let lastVersionCheck = { local: 0, cloud: 0, time: Date.now() };
 
 function startAuto() {
   if (!checkLoginStatus()) { stopAuto(); stopBrokenRetry(); return; }
+  if (KX_MODE && !getPingzheng()) { stopAuto(); setStatus("请重新登录一次，启用新版同步凭证", "warn"); return; }
   if (conflictPaused) {
     appendWsLog("⏸️ 存在未处理的冲突，自动同步未启动");
     setStatus("存在未处理的冲突，请先处理", "warn");
