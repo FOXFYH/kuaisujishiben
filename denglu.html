@@ -208,6 +208,7 @@ function checkCode(inputId) {
           setStatus('登录成功');
           alert('登录成功');
           localStorage.setItem('yonghuID', u);
+          if (d.账密MD5凭证) localStorage.setItem('yonghu_pingzheng', d.账密MD5凭证);
           window.parent.postMessage('loginSuccess', '*');
         } else {
           setStatus(d.tongzhi, true);
@@ -275,6 +276,7 @@ async function doLogin() {
       setStatus('登录成功'); 
       alert('登录成功'); 
       localStorage.setItem('yonghuID',u);
+      if (d.账密MD5凭证) localStorage.setItem('yonghu_pingzheng', d.账密MD5凭证);
       // 发送登录成功通知给父窗口
       window.parent.postMessage('loginSuccess', '*');
     }

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.01</title>
+<title>快速记事横版 v1.02</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -260,7 +260,7 @@ button.future{background:#999;color:white}
   </div>
 
   <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
-  <div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.01</div>
+  <div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.02</div>
 
   <!-- 同步窗口：打开即加载 tongbu.html -->
   <div id="syncIframeContainer" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;height:400px;background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,0.2);z-index:9999;display:none;">
@@ -466,7 +466,7 @@ function updateVerBadge() {
   if (!b) return;
   const lv = parseInt(localStorage.getItem('bendibanben')) || 0;
   const cv = parseInt(localStorage.getItem('bediyunbanben')) || 0;
-  b.textContent = '网页 v1.01 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
+  b.textContent = '网页 v1.02 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
 }
 window.addEventListener('load', updateVerBadge);
 setInterval(updateVerBadge, 3000);
@@ -1092,10 +1092,10 @@ function addToTrash(item){const t=getTrash();t.push(item);setTrash(t)}
 function addManyToTrash(items){const t=getTrash();t.push(...items);setTrash(t)}
 
 function getPeopleText(){return localStorage.getItem(PEOPLE_KEY)||"人1\n人2\n人3\n人4\n人5"}
-function setPeopleText(t){incLocalVersion();localStorage.setItem(PEOPLE_KEY,t)}
+function setPeopleText(t){incLocalVersion();localStorage.setItem(PEOPLE_KEY,t);localStorage.setItem(PEOPLE_KEY+"_mtime",now14())}
 function getPeople(){return getPeopleText().split('\n').map(i=>i.trim()).filter(Boolean)}
 function getLeaderText(){return localStorage.getItem(LEADER_KEY)||"组长A\n组长B\n组长C"}
-function setLeaderText(t){incLocalVersion();localStorage.setItem(LEADER_KEY,t)}
+function setLeaderText(t){incLocalVersion();localStorage.setItem(LEADER_KEY,t);localStorage.setItem(LEADER_KEY+"_mtime",now14())}
 function getLeaders(){return getLeaderText().split('\n').map(i=>i.trim()).filter(Boolean)}
 
 function getStatusText(){return localStorage.getItem(STATUS_KEY)||`出勤>上午>第一节>正常
@@ -1104,7 +1104,7 @@ function getStatusText(){return localStorage.getItem(STATUS_KEY)||`出勤>上午
 出勤>下午>第三节>正常
 请假>病假>居家>康复中
 请假>事假>外出>处理私事`}
-function setStatusText(t){incLocalVersion();localStorage.setItem(STATUS_KEY,t)}
+function setStatusText(t){incLocalVersion();localStorage.setItem(STATUS_KEY,t);localStorage.setItem(STATUS_KEY+"_mtime",now14())}
 function getStatusTree(){
   const t={};
   getStatusText().split('\n').map(i=>i.trim()).filter(Boolean).forEach(line=>{
@@ -1114,8 +1114,33 @@ function getStatusTree(){
   return t;
 }
 
-function getRecords(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]}catch{return[]}}
-function setRecords(r){incLocalVersion();localStorage.setItem(STORAGE_KEY,JSON.stringify(r||[]))}
+function now14(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0")}
+function stripMeta(x){const c=Object.assign({},x);delete c.updatedAt;delete c._s;delete c._e;return c}
+function getRecords(){try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
+function setRecords(r){
+  const prev=[];
+  try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];for(let i=0;i<a.length;i++)prev.push(a[i]);}catch(e){}
+  const prevById={};prev.forEach(x=>{if(x&&x.id)prevById[x.id]=x;});
+  const incoming={};const out=[];const stamp=now14();
+  (r||[]).forEach(x=>{
+    if(!x||!x.id)return;
+    incoming[x.id]=1;
+    const c=Object.assign({},x);const old=prevById[x.id];
+    if(!old){if(!c.updatedAt)c.updatedAt=stamp;}
+    else{
+      if(JSON.stringify(stripMeta(old))!==JSON.stringify(stripMeta(c)))c.updatedAt=stamp;
+      else if(!c.updatedAt)c.updatedAt=old.updatedAt||stamp;
+    }
+    out.push(c);
+  });
+  prev.forEach(x=>{if(x&&x.id&&x.deleted&&!incoming[x.id])out.push(x);});
+  prev.forEach(x=>{
+    if(!x||!x.id||x.deleted||incoming[x.id])return;
+    out.push(Object.assign({},x,{deleted:true,updatedAt:stamp}));
+  });
+  if(localStorage.getItem('yonghuID'))incLocalVersion();
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(out));
+}
 
 function loadLeaderSelect(){
   const s=document.getElementById('leaderSelect');s.innerHTML='';
@@ -1261,7 +1286,7 @@ function showTrashPage(){
   renderTrashNotes();
 }
 
-function clearAllRecords(){if(!confirm('确定清空全部记录？'))return;const r=getRecords();addManyToTrash(r);localStorage.removeItem(STORAGE_KEY);renderNotes();renderAllNotes();}
+function clearAllRecords(){if(!confirm('确定清空全部记录？'))return;const r=getRecords();addManyToTrash(r);setRecords([]);renderNotes();renderAllNotes();}
 function clearStarRecords(){if(!confirm('确定清空收藏？'))return;const r=getRecords();r.forEach(i=>i.star=false);setRecords(r);renderNotes();renderStarNotes();}
 function clearTrash(){if(!confirm('确定清空回收站？'))return;localStorage.removeItem(getCurrentTrashKey());renderTrashNotes();}
 

@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.01</title>
+<title>快速记事 v1.02</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -563,7 +563,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 </div>
 
 <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
-<div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.01</div>
+<div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.02</div>
 
 <!-- 原有后台 -->
 <div id="adminIframeContainer">
@@ -671,7 +671,7 @@ function updateVerBadge() {
   if (!b) return;
   const lv = parseInt(localStorage.getItem('bendibanben')) || 0;
   const cv = parseInt(localStorage.getItem('bediyunbanben')) || 0;
-  b.textContent = '网页 v1.01 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
+  b.textContent = '网页 v1.02 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
 }
 window.addEventListener('load', updateVerBadge);
 setInterval(updateVerBadge, 3000);
@@ -1380,6 +1380,7 @@ function setPeopleText(t){
     incLocalVersion();
   }
   localStorage.setItem(PEOPLE_KEY,t);
+  localStorage.setItem(PEOPLE_KEY+"_mtime",now14());
 }
 function getPeople(){return getPeopleText().split("\n").map(x=>x.trim()).filter(Boolean)}
 
@@ -1390,6 +1391,7 @@ function setLeaderText(t){
     incLocalVersion();
   }
   localStorage.setItem(LEADER_KEY,t);
+  localStorage.setItem(LEADER_KEY+"_mtime",now14());
 }
 function getLeaders(){return getLeaderText().split("\n").map(x=>x.trim()).filter(Boolean)}
 
@@ -1413,6 +1415,7 @@ function setStatusText(t){
     incLocalVersion();
   }
   localStorage.setItem(STATUS_KEY,t);
+  localStorage.setItem(STATUS_KEY+"_mtime",now14());
 }
 
 function getStatusTree(){
@@ -1493,13 +1496,38 @@ function now(){
   return date + ' ' + hh + ':' + mm + wd;
 }
 
-function getRecords(){try{return JSON.parse(localStorage.getItem(STORAGE_KEY))||[]}catch{return[]}}
+function now14(){
+  const d=new Date();
+  return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")
+    +String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0");
+}
+function stripMeta(x){const c=Object.assign({},x);delete c.updatedAt;delete c._s;delete c._e;return c;}
+function getRecords(){try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
 function setRecords(r){
-  // 只有登录用户才执行bendibanben+1
+  const prev=[];
+  try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];for(let i=0;i<a.length;i++)prev.push(a[i]);}catch(e){}
+  const prevById={};prev.forEach(x=>{if(x&&x.id)prevById[x.id]=x;});
+  const incoming={};const out=[];const stamp=now14();
+  (r||[]).forEach(x=>{
+    if(!x||!x.id)return;
+    incoming[x.id]=1;
+    const c=Object.assign({},x);const old=prevById[x.id];
+    if(!old){if(!c.updatedAt)c.updatedAt=stamp;}
+    else{
+      if(JSON.stringify(stripMeta(old))!==JSON.stringify(stripMeta(c)))c.updatedAt=stamp;
+      else if(!c.updatedAt)c.updatedAt=old.updatedAt||stamp;
+    }
+    out.push(c);
+  });
+  prev.forEach(x=>{if(x&&x.id&&x.deleted&&!incoming[x.id])out.push(x);});
+  prev.forEach(x=>{
+    if(!x||!x.id||x.deleted||incoming[x.id])return;
+    out.push(Object.assign({},x,{deleted:true,updatedAt:stamp}));
+  });
   if(localStorage.getItem('yonghuID')){
     incLocalVersion();
   }
-  localStorage.setItem(STORAGE_KEY,JSON.stringify(r));
+  localStorage.setItem(STORAGE_KEY,JSON.stringify(out));
 }
 
 function generate(){
@@ -1635,11 +1663,7 @@ function showTrashPage(){
 function clearAllRecords(){
   if(!confirm("确定清空全部记录？"))return;
   const records=getRecords();addManyToTrash(records);
-  // 只有登录用户才执行bendibanben+1
-  if(localStorage.getItem('yonghuID')){
-    incLocalVersion();
-  }
-  localStorage.removeItem(STORAGE_KEY);
+  setRecords([]);
   partialRefreshRecords();
 }
 function clearStarRecords(){
