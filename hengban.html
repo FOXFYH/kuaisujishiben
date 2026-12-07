@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.02</title>
+<title>快速记事横版 v1.03</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -260,7 +260,7 @@ button.future{background:#999;color:white}
   </div>
 
   <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
-  <div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.02</div>
+  <div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.03</div>
 
   <!-- 同步窗口：打开即加载 tongbu.html -->
   <div id="syncIframeContainer" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;height:400px;background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,0.2);z-index:9999;display:none;">
@@ -466,7 +466,7 @@ function updateVerBadge() {
   if (!b) return;
   const lv = parseInt(localStorage.getItem('bendibanben')) || 0;
   const cv = parseInt(localStorage.getItem('bediyunbanben')) || 0;
-  b.textContent = '网页 v1.02 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
+  b.textContent = '网页 v1.03 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
 }
 window.addEventListener('load', updateVerBadge);
 setInterval(updateVerBadge, 3000);
