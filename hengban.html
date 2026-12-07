@@ -1370,15 +1370,15 @@ function renderNotes(){
 }
 function renderAllNotes(){
   const b=document.getElementById('allNotesContainer');b.innerHTML='';
-  getRecords().forEach((_,i)=>b.appendChild(makeNoteCard(i)));
+  getRecords().slice(0,20).forEach((_,i)=>b.appendChild(makeNoteCard(i)));
 }
 function renderStarNotes(){
-  const b=document.getElementById('starNotesContainer');b.innerHTML='';
-  getRecords().forEach((r,i)=>{if(r.star)b.appendChild(makeNoteCard(i))});
+  const b=document.getElementById('starNotesContainer');b.innerHTML='';let n=0;
+  getRecords().forEach((r,i)=>{if(r.star&&n<20){b.appendChild(makeNoteCard(i));n++;}});
 }
 function renderTrashNotes(){
   const b=document.getElementById('trashNotesContainer');b.innerHTML='';
-  getTrash().forEach((_,i)=>b.appendChild(makeNoteCard(i,true)));
+  getTrash().slice(0,20).forEach((_,i)=>b.appendChild(makeNoteCard(i,true)));
 }
 
 function renderAll(){
