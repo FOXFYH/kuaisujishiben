@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.05</title>
+<title>快速记事横版 v1.06</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -306,7 +306,15 @@ button.future{background:#999;color:white}
   </div>
 
   <div class="notes-container" id="notesContainer"></div>
-  <button class="more-btn" onclick="loadMoreNotes()">加载更多</button>
+  <div style="display:flex;gap:6px;margin:8px 0;align-items:center;width:105%;">
+    <button class="gray" style="flex:1;padding:8px;" onclick="gotoPage(curPage-1)">上一页</button>
+    <div id="pagerInfo" style="flex:2;text-align:center;font-size:13px;color:#666;">第 1/1 页 · 共 0 条</div>
+    <button class="gray" style="flex:1;padding:8px;" onclick="gotoPage(curPage+1)">下一页</button>
+    <select id="pageSizeSel" onchange="setPageSize(this.value)" style="width:110px;padding:6px;font-size:13px;border-radius:6px;border:1px solid #ccc;">
+      <option value="10">每页10条</option>
+      <option value="20">每页20条</option>
+    </select>
+  </div>
 </div>
 
 <div class="all-page">
@@ -1117,12 +1125,14 @@ function setRecords(r){
       if(!c.updatedAt)c.updatedAt=stamp;
       c._s=Number(c._s)||1;
       c._e=Number(c._e)||1;
+      c._dirty=true;
     }else{
       const changed=JSON.stringify(stripMeta(old))!==JSON.stringify(stripMeta(c));
       if(changed)c.updatedAt=stamp;
       else if(!c.updatedAt)c.updatedAt=old.updatedAt||stamp;
       c._s=Number(old._s)||1;
       c._e=changed?(Math.max(Number(old._e)||1,c._s)+1):(Number(old._e)||c._s);
+      if(changed)c._dirty=true;
     }
     out.push(c);
   });
@@ -1333,9 +1343,30 @@ function makeNoteCard(i,isTrash=false){
   return c;
 }
 
+let curPage=1,pageSize=10,pageTotal=1;
+function readPageIds(p){try{const m=JSON.parse(localStorage.getItem('ksjsb_page_ids')||'{}')||{};return m[String(p)]||[];}catch(e){return[];}}
+function updatePager(){
+  const info=document.getElementById('pagerInfo');
+  const total=parseInt(localStorage.getItem('ksjsb_total')||'0',10)||0;
+  pageTotal=parseInt(localStorage.getItem('ksjsb_pages_total')||'1',10)||1;
+  if(info)info.textContent='第 '+curPage+'/'+pageTotal+' 页 · 共 '+total+' 条';
+  const sel=document.getElementById('pageSizeSel');if(sel)sel.value=String(pageSize);
+}
+function gotoPage(p){
+  if(p<1)p=1;if(p>pageTotal)p=pageTotal;
+  curPage=p;localStorage.setItem('ksjsb_page',String(p));
+  const info=document.getElementById('pagerInfo');if(info)info.textContent='第 '+p+' 页加载中…';
+  try{const f=document.getElementById('syncIframe');if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxGotoPage',page:p,size:pageSize},'*');}catch(e){}
+}
+function setPageSize(n){pageSize=(parseInt(n,10)===20)?20:10;localStorage.setItem('ksjsb_size',String(pageSize));gotoPage(1);}
 function renderNotes(){
-  const b=document.getElementById('notesContainer');b.innerHTML='';
-  getRecords().slice(0,showLimit).forEach((_,i)=>b.appendChild(makeNoteCard(i)));
+  const b=document.getElementById('notesContainer');if(!b)return;
+  b.innerHTML='';
+  const list=getRecords();const byId={};list.forEach((x,i)=>{if(x&&x.id)byId[x.id]=i;});
+  curPage=parseInt(localStorage.getItem('ksjsb_page')||'1',10)||1;
+  pageSize=parseInt(localStorage.getItem('ksjsb_size')||'10',10)===20?20:10;
+  readPageIds(curPage).forEach(id=>{if(byId[id]!==undefined)b.appendChild(makeNoteCard(byId[id]));});
+  updatePager();
 }
 function renderAllNotes(){
   const b=document.getElementById('allNotesContainer');b.innerHTML='';
