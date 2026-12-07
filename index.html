@@ -1918,6 +1918,8 @@ function renderTrashPage(){
 }
 
 function renderAll(){
+  // 未登录时把本机残留一并清掉，避免手机端还能看到上次的学生名单
+  if(!localStorage.getItem('yonghuID'))clearUserLocalData();
   renderPeople();loadLeaderSelect();loadLv1();renderRecords();
   // 更新登录状态
   updateLoginStatus();
