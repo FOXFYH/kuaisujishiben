@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.03</title>
+<title>快速记事横版 v1.04</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -260,7 +260,6 @@ button.future{background:#999;color:white}
   </div>
 
   <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
-  <div id="verBadge" style="position:fixed;right:10px;bottom:10px;z-index:9998;background:rgba(0,0,0,.55);color:#fff;font-size:12px;padding:3px 9px;border-radius:10px;pointer-events:none;">网页 v1.03</div>
 
   <!-- 同步窗口：打开即加载 tongbu.html -->
   <div id="syncIframeContainer" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;height:400px;background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,0.2);z-index:9999;display:none;">
@@ -429,7 +428,6 @@ window.addEventListener('message', function(e) {
   } else if (e.data && e.data.type === 'OPEN_SYNC_PANEL') {
     // 后台（houtai.html）请求打开同步面板 —— 顺便把那个孤儿函数接上线
     showSyncIframe();
-    updateVerBadge();
   }
 });
 
@@ -459,17 +457,6 @@ function showTopConflict(d) {
   });
   modal.style.display = 'flex';
 }
-
-/* ===== 版本徽章：实时显示 网页版本 + 本地版本号/云端账目号 ===== */
-function updateVerBadge() {
-  const b = document.getElementById('verBadge');
-  if (!b) return;
-  const lv = parseInt(localStorage.getItem('bendibanben')) || 0;
-  const cv = parseInt(localStorage.getItem('bediyunbanben')) || 0;
-  b.textContent = '网页 v1.03 · 本地版本 ' + lv + ' / 云端账目 ' + cv;
-}
-window.addEventListener('load', updateVerBadge);
-setInterval(updateVerBadge, 3000);
 
 // 接收登录成功的通知
 window.addEventListener('message', function(e) {
@@ -1126,17 +1113,25 @@ function setRecords(r){
     if(!x||!x.id)return;
     incoming[x.id]=1;
     const c=Object.assign({},x);const old=prevById[x.id];
-    if(!old){if(!c.updatedAt)c.updatedAt=stamp;}
-    else{
-      if(JSON.stringify(stripMeta(old))!==JSON.stringify(stripMeta(c)))c.updatedAt=stamp;
+    if(!old){
+      if(!c.updatedAt)c.updatedAt=stamp;
+      c._s=Number(c._s)||1;
+      c._e=Number(c._e)||1;
+    }else{
+      const changed=JSON.stringify(stripMeta(old))!==JSON.stringify(stripMeta(c));
+      if(changed)c.updatedAt=stamp;
       else if(!c.updatedAt)c.updatedAt=old.updatedAt||stamp;
+      c._s=Number(old._s)||1;
+      c._e=changed?(Math.max(Number(old._e)||1,c._s)+1):(Number(old._e)||c._s);
     }
     out.push(c);
   });
   prev.forEach(x=>{if(x&&x.id&&x.deleted&&!incoming[x.id])out.push(x);});
   prev.forEach(x=>{
     if(!x||!x.id||x.deleted||incoming[x.id])return;
-    out.push(Object.assign({},x,{deleted:true,updatedAt:stamp}));
+    const s=Number(x._s)||1;
+    const e=Math.max(Number(x._e)||1,s)+1;
+    out.push(Object.assign({},x,{deleted:true,updatedAt:stamp,_s:s,_e:e}));
   });
   if(localStorage.getItem('yonghuID'))incLocalVersion();
   localStorage.setItem(STORAGE_KEY,JSON.stringify(out));
