@@ -1895,18 +1895,19 @@ function renderRecords(){
   const r1=document.getElementById("recentRecords");
   if(r1){r1.innerHTML="";ids.forEach(id=>{if(byId[id]!==undefined)r1.appendChild(makeRecordItem(byId[id]));});}
   const r2=document.getElementById("allRecords");
-  if(r2){r2.innerHTML="";list.forEach((_,i)=>r2.appendChild(makeRecordItem(i)));}
+  if(r2){r2.innerHTML="";list.slice(0,20).forEach((_,i)=>r2.appendChild(makeRecordItem(i)));}
   updatePager();
 }
 
 function renderStarPage(){
   const list=getRecords();const box=document.getElementById("starRecords");box.innerHTML="";
-  list.forEach((item,idx)=>{if(item.star)box.appendChild(makeRecordItem(idx))});
+  let n=0;
+  list.forEach((item,idx)=>{if(item.star&&n<20){box.appendChild(makeRecordItem(idx));n++;}});
 }
 
 function renderTrashPage(){
   const trash=getCombinedTrash();const box=document.getElementById("trashRecords");box.innerHTML="";
-  trash.forEach((_,idx)=>box.appendChild(makeTrashItem(idx)));
+  trash.slice(0,20).forEach((_,idx)=>box.appendChild(makeTrashItem(idx)));
 }
 
 function renderAll(){
