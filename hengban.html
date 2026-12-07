@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.06</title>
+<title>快速记事横版 v1.07</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -749,6 +749,22 @@ function openChangePassword() {
   showLoginIframe();
 }
 
+// 清空本机登录痕迹（记录/人员/状态/分页/同步日志等一并清掉）
+function clearUserLocalData() {
+  const uid = localStorage.getItem('yonghuID');
+  const keys = ['yonghuID','lastyonghuID','yonghu_pingzheng','jichibang_records',
+    'cfg_people','cfg_leader','cfg_status4',
+    'cfg_people_mtime','cfg_leader_mtime','cfg_status4_mtime',
+    'cfg_people_s','cfg_people_e','cfg_people_y',
+    'cfg_leader_s','cfg_leader_e','cfg_leader_y',
+    'cfg_status4_s','cfg_status4_e','cfg_status4_y',
+    'bendibanben','bediyunbanben','jichibang_force','jichibang_force_sys',
+    'ksjsb_sync_lock','ksjsb_page','ksjsb_size','ksjsb_total','ksjsb_pages_total',
+    'ksjsb_page_ids','ksjsb_sync_log','jichibang_trash'];
+  keys.forEach(k => localStorage.removeItem(k));
+  if (uid) localStorage.removeItem(uid + '_jichibang_trash');
+}
+
 // 退出登录
 function logout() {
   // 防止重复点击
@@ -762,10 +778,8 @@ function logout() {
   
   // 如果bendibanben和bendiyunbanben都是0，直接退出，不删除本地痕迹
   if (localVersion === 0 && cloudVersion === 0) {
-    console.log('bendibanben和bendiyunbanben都是0，直接退出，不删除本地痕迹');
-    // 只清理用户标识，不删除其他本地痕迹
-    localStorage.removeItem('yonghuID');
-    localStorage.removeItem('lastyonghuID');
+    console.log('bendibanben和bendiyunbanben都是0，直接退出并清空本地数据');
+    clearUserLocalData();
     // 关闭登录菜单
     document.getElementById('loginMenu').style.display = 'none';
     // 更新登录状态
@@ -994,22 +1008,9 @@ function confirmLogout() {
 function performLogout(localVersion) {
   console.log(`执行退出登录，本地版本=${localVersion}`);
   
-  // 清理用户ID相关信息
-  localStorage.removeItem('yonghuID');
-  localStorage.removeItem('lastyonghuID');
-  
-  // 清空本地用户痕迹
+  // 清理用户ID、记录、人员、状态、分页与同步日志
   console.log('清空本地用户痕迹');
-  // 清理记录数据
-  localStorage.removeItem('jichibang_records');
-  // 清理人员名单、负责人列表、状态选项
-  localStorage.removeItem('cfg_people');
-  localStorage.removeItem('cfg_leader');
-  localStorage.removeItem('cfg_status4');
-  
-  // 清理版本相关数据
-  localStorage.removeItem('bendibanben');
-  localStorage.removeItem('bediyunbanben');
+  clearUserLocalData();
   
   // 隐藏同步窗口
   document.getElementById('syncIframeContainer').style.display = 'none';
@@ -1081,19 +1082,19 @@ function incLocalVersion() {
   localStorage.setItem(BENDIBANBEN_KEY, String(safeInt(localStorage.getItem(BENDIBANBEN_KEY)) + 1));
 }
 
-function getTrash(){try{return JSON.parse(localStorage.getItem(getCurrentTrashKey()))||[]}catch{return[]}}
+function getTrash(){if(!localStorage.getItem('yonghuID'))return[];try{return JSON.parse(localStorage.getItem(getCurrentTrashKey()))||[]}catch{return[]}}
 function setTrash(arr){localStorage.setItem(getCurrentTrashKey(),JSON.stringify((arr||[]).slice(-100)))}
 function addToTrash(item){const t=getTrash();t.push(item);setTrash(t)}
 function addManyToTrash(items){const t=getTrash();t.push(...items);setTrash(t)}
 
-function getPeopleText(){return localStorage.getItem(PEOPLE_KEY)||"人1\n人2\n人3\n人4\n人5"}
+function getPeopleText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(PEOPLE_KEY)||"人1\n人2\n人3\n人4\n人5"}
 function setPeopleText(t){incLocalVersion();localStorage.setItem(PEOPLE_KEY,t);localStorage.setItem(PEOPLE_KEY+"_mtime",now14())}
 function getPeople(){return getPeopleText().split('\n').map(i=>i.trim()).filter(Boolean)}
-function getLeaderText(){return localStorage.getItem(LEADER_KEY)||"组长A\n组长B\n组长C"}
+function getLeaderText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(LEADER_KEY)||"组长A\n组长B\n组长C"}
 function setLeaderText(t){incLocalVersion();localStorage.setItem(LEADER_KEY,t);localStorage.setItem(LEADER_KEY+"_mtime",now14())}
 function getLeaders(){return getLeaderText().split('\n').map(i=>i.trim()).filter(Boolean)}
 
-function getStatusText(){return localStorage.getItem(STATUS_KEY)||`出勤>上午>第一节>正常
+function getStatusText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(STATUS_KEY)||`出勤>上午>第一节>正常
 出勤>上午>第一节>迟到
 出勤>上午>第二节>正常
 出勤>下午>第三节>正常
@@ -1111,7 +1112,7 @@ function getStatusTree(){
 
 function now14(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0")}
 function stripMeta(x){const c=Object.assign({},x);delete c.updatedAt;delete c._s;delete c._e;return c}
-function getRecords(){try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
+function getRecords(){if(!localStorage.getItem('yonghuID'))return[];try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
 function setRecords(r){
   const prev=[];
   try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];for(let i=0;i<a.length;i++)prev.push(a[i]);}catch(e){}
