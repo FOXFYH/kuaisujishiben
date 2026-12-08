@@ -194,7 +194,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.08"; // 与云端脚本 快速记事.js 同号；1.08：清空/拉黑/解禁
+const JIAOBEN_BANBEN = "1.09"; // 与云端脚本 快速记事.js 同号；1.09：轻量核对
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -853,6 +853,135 @@ function applyKX(r) {
   notifyParentToRefresh();
 }
 
+/* ======================= 轻量核对（写入前验证） ======================= */
+let checkInFlight = false;
+let checkTimer = null;
+
+function currentPageRecords() {
+  let recs = [];
+  try { recs = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []; } catch (e) { recs = []; }
+  const live = recs.filter(function (x) { return x && x.id && !x.deleted; });
+  let ids = [];
+  try { ids = (JSON.parse(localStorage.getItem(PIDS_KEY) || "{}") || {})[String(getPageNo())] || []; } catch (e) { ids = []; }
+  if (ids.length) {
+    const by = {};
+    live.forEach(function (x) { by[x.id] = x; });
+    const out = [];
+    ids.forEach(function (id) { if (by[id]) out.push(by[id]); });
+    if (out.length) return out;
+  }
+  return live.slice(0, getPageSize());
+}
+
+// 只上行 ID/键 + 起点号，不带正文
+function kxCheckMeta() {
+  if (checkInFlight) return;
+  if (!isUserLoggedIn() || !getPingzheng()) return;
+  const page = currentPageRecords();
+  const meta = page.map(function (r) { return { ID: r.id, S: Number(r._s) || 1 }; });
+  const sysArr = [];
+  ["people", "leader", "status4"].forEach(function (k) {
+    const key = STORAGE_KEYS[k];
+    if (localStorage.getItem(key) === null) return;
+    sysArr.push({ 键: k, S: Number(localStorage.getItem(key + "_s") || 1) });
+  });
+  if (!meta.length && !sysArr.length) return;
+  checkInFlight = true;
+  const body = {
+    webhookUrl: WEBHOOK_URL, message: { Context: { argv: {
+      "操作": "核对", "用户名": getYonghuID(), "凭证": getPingzheng(), "LSID": getLSID(),
+      "记录": meta, "系统": sysArr
+    } } }
+  };
+  fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
+    .then(function (res) { return res.text(); })
+    .then(function (txt) {
+      let t = txt; try { t = decodeURIComponent(txt); } catch (e) { }
+      let json = null; try { json = JSON.parse(t); } catch (e) { return; }
+      const r = (json.data && json.data.result) ? json.data.result : (json.error ? null : json);
+      if (r) applyCheckResult(r);
+    })
+    .catch(function (e) { appendWsLog("⚠️ 核对失败（不影响本地编辑）：" + e.message); })
+    .then(function () { checkInFlight = false; });
+}
+
+function applyCheckResult(r) {
+  let records = [];
+  try { records = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || []; } catch (e) { records = []; }
+  const byId = {};
+  records.forEach(function (x) { if (x && x.id) byId[x.id] = x; });
+  const conflicts = [];
+  let changed = false;
+
+  (r["条目"] || []).forEach(function (it) {
+    const rec = byId[it.ID];
+    if (!rec) return;
+    const localS = Number(rec._s) || 1, localE = Number(rec._e) || localS;
+    const cloudE = Number(it.云端终点号) || 0;
+    if (it.状态 === "云端更高" && cloudE > localS) {
+      if (localE === localS && it.云端) {
+        const n = kxNorm(it.云端);
+        n._dirty = false;
+        byId[it.ID] = n;
+        changed = true;
+        appendWsLog("⬇️ 云端较新，已自动升级本地：" + it.ID);
+      } else {
+        conflicts.push({ id: String(it.ID), 原因: "本地起点号(" + localS + ")与云端终点号(" + cloudE + ")不一致", 云端: it.云端 || {}, 本地: rec });
+      }
+    }
+  });
+
+  const sysMap = { people: STORAGE_KEYS.people, leader: STORAGE_KEYS.leader, status4: STORAGE_KEYS.status4 };
+  (r["系统条目"] || []).forEach(function (it) {
+    const key = sysMap[it.键];
+    if (!key) return;
+    const lv = localStorage.getItem(key);
+    if (lv === null) return;
+    const localS = Number(localStorage.getItem(key + "_s") || 1);
+    const last = localStorage.getItem(key + "_y");
+    const localDirty = (last !== null && last !== lv);
+    const cloudE = Number(it.云端终点号) || 0;
+    if (it.状态 === "云端更高" && cloudE > localS) {
+      if (!localDirty && it.云端) {
+        const nv = it.云端["值"] !== undefined ? it.云端["值"] : lv;
+        localStorage.setItem(key, nv);
+        localStorage.setItem(key + "_mtime", it.云端["修改时间"] || "");
+        localStorage.setItem(key + "_s", String(cloudE));
+        localStorage.setItem(key + "_e", String(cloudE));
+        localStorage.setItem(key + "_y", nv);
+        changed = true;
+        appendWsLog("⬇️ 系统行已自动升级：" + it.键);
+      } else {
+        conflicts.push({ 系统: true, 键: it.键, 原因: "系统配置的本地起点号(" + localS + ")与云端终点号(" + cloudE + ")不一致", 云端: it.云端 || {}, 本地: { 值: lv } });
+      }
+    }
+  });
+
+  if (changed && records.length) {
+    const out = [];
+    records.forEach(function (x) {
+      if (x && x.id && byId[x.id]) out.push(byId[x.id]);
+      else if (x) out.push(x);
+    });
+    localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(out));
+  }
+  if (conflicts.length) {
+    const seen = {};
+    (kxConflictsNow || []).forEach(function (c) { seen[c.系统 ? ("sys:" + c.键) : String(c.id)] = 1; });
+    conflicts.forEach(function (c) {
+      const k2 = c.系统 ? ("sys:" + c.键) : String(c.id);
+      if (!seen[k2]) { kxConflictsNow.push(c); seen[k2] = 1; }
+    });
+    appendWsLog("⚠️ 核对发现 " + conflicts.length + " 处冲突，等待人工处置");
+    showKXConflicts(kxConflictsNow);
+  }
+  if (changed || conflicts.length) {
+    refreshVersion();
+    renderState();
+    notifyParentToRefresh();
+  }
+}
+
 let kxConflictsNow = [];
 // 把待人工处置的冲突落盘：记录 ID + 系统行键，主界面/设置页据此标红
 function saveConflictIds() {
@@ -870,6 +999,10 @@ function saveConflictIds() {
 }
 function showKXConflicts(list) {
   kxConflictsNow = list || [];
+  if (kxConflictsNow.length) {
+    conflictPaused = true;
+    if (autoTimer) pauseAutoForConflict();
+  }
   saveConflictIds();
   let box = document.getElementById("kxConflictBox");
   if (!box) {
@@ -951,7 +1084,7 @@ function kxResolve(idx, action) {
     }
     kxConflictsNow.splice(idx, 1);
     saveConflictIds();
-    if (!kxConflictsNow.length) { closeKXConflicts(); doSyncKX(false); }
+    if (!kxConflictsNow.length) { closeKXConflicts(); doSyncKX(false); resumeAfterConflicts(); }
     else showKXConflicts(kxConflictsNow);
     return;
   }
@@ -982,9 +1115,15 @@ function kxResolve(idx, action) {
     kxConflictsNow.splice(idx, 1);
     saveConflictIds();
     notifyParentToRefresh();
-    if (!kxConflictsNow.length) closeKXConflicts();
+    if (!kxConflictsNow.length) { closeKXConflicts(); resumeAfterConflicts(); }
     else showKXConflicts(kxConflictsNow);
   }
+}
+
+function resumeAfterConflicts() {
+  conflictPaused = false;
+  if (autoTimer) return;            // 已在跑就不重复启动
+  if (autoOnWanted()) startAuto();
 }
 
 /* ======================= 核心同步 ======================= */
@@ -1558,6 +1697,12 @@ function toggleAutoSync() {
 /* ======================= 与父页面通信 ======================= */
 
 window.addEventListener('message', function (e) {
+  // 本地刚有修改 / 刚开始编辑：轻量核对当前页
+  if (e.data && e.data.type === 'kxCheck') {
+    if (checkTimer) clearTimeout(checkTimer);
+    checkTimer = setTimeout(kxCheckMeta, 300);
+    return;
+  }
   // 父页面用它触发一次同步
   if (e.data === 'triggerSync') {
     appendWsLog("📢 收到父页面同步请求");
