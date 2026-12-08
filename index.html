@@ -493,7 +493,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     设置 / 同步控制
     <button id="closeSyncBtn" onclick="hideSyncIframe()">关闭</button>
   </div>
-  <iframe id="syncIframe" src="tongbu.html?v=110"></iframe>
+  <iframe id="syncIframe" src="tongbu.html?v=111"></iframe>
 </div>
 
 <!-- 登录窗口 -->
@@ -712,7 +712,7 @@ function doSync() {
   // 检查iframe是否已经加载了tongbu.html
   if (syncIframe.src === '' || !syncIframe.src.includes('tongbu.html')) {
     // 加载tongbu.html
-    syncIframe.src = 'tongbu.html?v=110';
+    syncIframe.src = 'tongbu.html?v=111';
     
     // 等待iframe加载完成后再执行同步
     syncIframe.onload = function() {
