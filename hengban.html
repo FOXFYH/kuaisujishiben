@@ -1044,8 +1044,9 @@ function setStatusText(t){incLocalVersion();localStorage.setItem(STATUS_KEY,t);l
 function getStatusTree(){
   const t={};
   getStatusText().split('\n').map(i=>i.trim()).filter(Boolean).forEach(line=>{
-    const [a,b,c,d]=line.split('>').map(i=>i.trim()).filter(Boolean);
-    if(!a)return;if(!t[a])t[a]={};if(!t[a][b])t[a][b]={};if(!t[a][b][c])t[a][b][c]=[];if(d)t[a][b][c].push(d);
+    const parts=line.split('>').map(i=>i.trim()).filter(Boolean);
+    let node=t;
+    parts.forEach(p=>{if(!node[p]||typeof node[p]!=='object')node[p]={};node=node[p];});
   });
   return t;
 }
@@ -1101,21 +1102,23 @@ function loadLv1(){
   loadLv2();
 }
 function loadLv2(){
-  const t=getStatusTree(),v=document.getElementById('lv1').value,s=document.getElementById('lv2');s.innerHTML='';
+  const t=getStatusTree(),v=document.getElementById('lv1').value,node=(v&&t[v])||{},s=document.getElementById('lv2');s.innerHTML='';
   const o=document.createElement('option');o.value='';o.textContent='不选择';s.appendChild(o);
-  if(v&&t[v])Object.keys(t[v]).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
+  Object.keys(node).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
   loadLv3();
 }
 function loadLv3(){
-  const t=getStatusTree(),a=document.getElementById('lv1').value,b=document.getElementById('lv2').value,s=document.getElementById('lv3');s.innerHTML='';
+  const t=getStatusTree(),a=document.getElementById('lv1').value,b=document.getElementById('lv2').value;
+  const node=(a&&b&&t[a]&&t[a][b])||{},s=document.getElementById('lv3');s.innerHTML='';
   const o=document.createElement('option');o.value='';o.textContent='不选择';s.appendChild(o);
-  if(a&&b&&t[a]&&t[a][b])Object.keys(t[a][b]).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
+  Object.keys(node).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
   loadLv4();
 }
 function loadLv4(){
-  const t=getStatusTree(),a=document.getElementById('lv1').value,b=document.getElementById('lv2').value,c=document.getElementById('lv3').value,s=document.getElementById('lv4');s.innerHTML='';
+  const t=getStatusTree(),a=document.getElementById('lv1').value,b=document.getElementById('lv2').value,c=document.getElementById('lv3').value;
+  const node=(a&&b&&c&&t[a]&&t[a][b]&&t[a][b][c])||{},s=document.getElementById('lv4');s.innerHTML='';
   const o=document.createElement('option');o.value='';o.textContent='不选择';s.appendChild(o);
-  if(a&&b&&c&&t[a]&&t[a][b]&&t[a][b][c])t[a][b][c].forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
+  Object.keys(node).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
 }
 
 function renderStudents(){
