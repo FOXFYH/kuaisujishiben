@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.11</title>
+<title>快速记事横版 v1.12</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -199,6 +199,13 @@ button.future{background:#999;color:white}
 }
 .modal-title{font-weight:bold;margin-bottom:12px;font-size:16px}
 .modal-textarea{width:100%;height:180px;padding:10px;border-radius:6px;border:1px solid #ccc;margin-bottom:8px}
+#noteModal .modal-content{max-width:460px;max-height:92vh;overflow-y:auto}
+#noteInput{height:270px}
+.note-pn-title{font-size:12px;color:#666;margin:8px 0 4px}
+.note-pn-rows{max-height:180px;overflow-y:auto;border:1px solid #eee;border-radius:8px;padding:6px;margin-bottom:8px}
+.note-pn-row{display:flex;align-items:center;gap:6px;margin:4px 0}
+.note-pn-name{flex:none;width:76px;font-size:12px;color:#999;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;user-select:none}
+.note-pn-input{flex:1;min-width:0;padding:4px 6px;font-size:12px;border:1px solid #ddd;border-radius:6px}
 
 #previewModal{z-index:9999;}
 #editPeopleModal{z-index:9998;}
@@ -263,7 +270,7 @@ button.future{background:#999;color:white}
       设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
-    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=116"></iframe>
+    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=117"></iframe>
   </div>
 
   <div class="top-container">
@@ -366,7 +373,9 @@ button.future{background:#999;color:white}
 <div id="noteModal" class="modal">
   <div class="modal-content">
     <div class="modal-title">编辑备注</div>
-    <textarea class="modal-textarea" id="noteInput"></textarea>
+    <textarea class="modal-textarea" id="noteInput" placeholder="全局备注，自动并成一行"></textarea>
+    <div class="note-pn-title">逐人备注（写哪行，哪行才追加到上面）</div>
+    <div id="notePeopleRows" class="note-pn-rows"></div>
     <div style="display:flex;gap:10px;margin-top:10px;">
       <button onclick="saveNote()">保存</button>
       <button class="gray" onclick="closeNoteModal()">取消</button>
@@ -1252,8 +1261,37 @@ function saveEditedPeople(){
   alert('修改成功');
 }
 
-function openNoteModal(i){notifyKxCheck();currentNoteIndex=i;document.getElementById('noteInput').value=(getRecords()[i]||{}).note||'';showModal('noteModal');}
-function saveNote(){if(currentNoteIndex===-1)return;const rs=getRecords();rs[currentNoteIndex].note=document.getElementById('noteInput').value.trim();setRecords(rs);closeNoteModal();renderNotes();renderStarNotes();}
+function openNoteModal(i){
+  notifyKxCheck();currentNoteIndex=i;
+  const rec=getRecords()[i]||{};
+  document.getElementById('noteInput').value=(rec.note_global!==undefined?rec.note_global:(rec.note||''));
+  const parts=(rec.note_parts&&typeof rec.note_parts==='object')?rec.note_parts:{};
+  const names=[];
+  (rec.people||[]).forEach(function(p){if(p&&p.name&&names.indexOf(p.name)<0)names.push(p.name);});
+  if(rec.leader&&names.indexOf(rec.leader)<0)names.push(rec.leader);
+  const box=document.getElementById('notePeopleRows');box.innerHTML='';
+  if(!names.length)box.innerHTML='<div style="font-size:12px;color:#999;">本条没有学生</div>';
+  names.forEach(function(n){
+    const row=document.createElement('div');row.className='note-pn-row';
+    const sp=document.createElement('span');sp.className='note-pn-name';sp.textContent=n;
+    const inp=document.createElement('input');inp.className='note-pn-input';inp.dataset.name=n;inp.value=parts[n]||'';
+    row.appendChild(sp);row.appendChild(inp);box.appendChild(row);
+  });
+  showModal('noteModal');
+}
+function saveNote(){
+  if(currentNoteIndex===-1)return;
+  const rs=getRecords();const rec=rs[currentNoteIndex];if(!rec)return;
+  const flat=(document.getElementById('noteInput').value||'').replace(/\s*\n+\s*/g,' ').trim();
+  const parts={};const tail=[];
+  document.querySelectorAll('#notePeopleRows .note-pn-input').forEach(function(inp){
+    const v=(inp.value||'').replace(/\s*\n+\s*/g,' ').trim();
+    if(v){parts[inp.dataset.name]=v;tail.push(inp.dataset.name+':'+v);}
+  });
+  rec.note_global=flat;rec.note_parts=parts;
+  rec.note=[flat].concat(tail).filter(Boolean).join(' ');
+  setRecords(rs);closeNoteModal();renderNotes();renderStarNotes();
+}
 
 function toggleStar(i){const rs=getRecords();rs[i].star=!rs[i].star;setRecords(rs);renderNotes();renderStarNotes();}
 
