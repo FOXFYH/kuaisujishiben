@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.12</title>
+<title>快速记事横版 v1.13</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -270,7 +270,7 @@ button.future{background:#999;color:white}
       设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
-    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=117"></iframe>
+    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=118"></iframe>
   </div>
 
   <div class="top-container">
@@ -407,6 +407,17 @@ button.future{background:#999;color:white}
   </div>
 </div>
 
+<div id="kxConflictModal" class="modal" style="z-index:10050;">
+  <div class="modal-content" style="max-width:460px;max-height:90vh;overflow-y:auto;">
+    <div class="modal-title">同步冲突，请选择处理方式</div>
+    <div style="color:#666;font-size:12px;line-height:1.6;margin-bottom:10px;">本地起点号与云端终点号不一致，说明这条在别处已经改过。选“覆盖服务器”保留你本地这版；选“采用服务器”放弃本地这版。</div>
+    <div id="kxConflictRows"></div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button class="gray" onclick="closeKxConflict()">稍后</button>
+    </div>
+  </div>
+</div>
+
 <script>
 
 // 接收同步通知
@@ -424,6 +435,10 @@ window.addEventListener('message', function(e) {
     openPeopleEdit();          // 设置页「班级设置」里点自定名单
   } else if (e.data && e.data.type === 'kxOpenStatusEdit') {
     openStatusEdit();          // 设置页「班级设置」里点自定选项
+  } else if (e.data && e.data.type === 'kxConflictShow') {
+    kxShowConflicts(e.data.items || []);   // 同步冲突：主界面直接弹到最前面
+  } else if (e.data && e.data.type === 'kxConflictHide') {
+    closeKxConflict();
   }
 });
 
@@ -1292,6 +1307,34 @@ function saveNote(){
   rec.note=[flat].concat(tail).filter(Boolean).join(' ');
   setRecords(rs);closeNoteModal();renderNotes();renderStarNotes();
 }
+
+// 主界面冲突面板：设置窗口没开也能第一时间看到
+function kxShowConflicts(items){
+  const box=document.getElementById('kxConflictRows');if(!box)return;
+  box.innerHTML='';
+  (items||[]).forEach(function(c,idx){
+    const row=document.createElement('div');
+    row.style.cssText='border:1px solid #eee;border-radius:8px;padding:10px;margin-bottom:10px;';
+    const h=document.createElement('div');h.style.cssText='font-weight:600;margin-bottom:4px;';
+    h.textContent=c.系统?('系统配置：'+(c.键||'')):('记录：'+(c.id||''));
+    const why=document.createElement('div');why.style.cssText='color:#c62828;margin-bottom:8px;';why.textContent=c.原因||'';
+    row.appendChild(h);row.appendChild(why);
+    const bf=document.createElement('button');bf.textContent='覆盖服务器';
+    bf.style.cssText='margin-right:8px;padding:6px 12px;border:1px solid #c62828;background:#c62828;color:#fff;border-radius:6px;cursor:pointer;';
+    bf.onclick=function(){kxConflictChoose(idx,'force');};
+    const bs=document.createElement('button');bs.textContent='采用服务器';
+    bs.style.cssText='padding:6px 12px;border:1px solid #1565c0;background:#1565c0;color:#fff;border-radius:6px;cursor:pointer;';
+    bs.onclick=function(){kxConflictChoose(idx,'server');};
+    row.appendChild(bf);row.appendChild(bs);box.appendChild(row);
+  });
+  showModal('kxConflictModal');
+}
+function kxConflictChoose(idx,action){
+  document.querySelectorAll('#kxConflictRows button').forEach(function(b){b.disabled=true;});
+  try{const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxResolve',idx:idx,action:action},'*');}catch(e){}
+}
+function closeKxConflict(){hideAllModals();}
 
 function toggleStar(i){const rs=getRecords();rs[i].star=!rs[i].star;setRecords(rs);renderNotes();renderStarNotes();}
 
