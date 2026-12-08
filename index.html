@@ -1561,8 +1561,9 @@ function generate(){
   if(!hasTitle){alert("请输入标题或选择状态");return;}
   let status=custom?custom:levelParts.join(" - ");
   const list=getRecords();
+  const newId=generateUniqueId();
   list.unshift({
-    id:generateUniqueId(),
+    id:newId,
     time:now(),
     status:status,
     people:selected.map(name=>({name,active:true,type:"normal"})),
@@ -1571,6 +1572,7 @@ function generate(){
     star:false
   });
   setRecords(list);
+  kxShowLocalNew(newId);
   document.getElementById("customInput").value="";
   document.getElementById("leaderSelect").selectedIndex=0;
   clearSelected();loadLv1();
@@ -1907,6 +1909,21 @@ function setPageSize(n) {
   localStorage.setItem("ksjsb_size", String(pageSize));
   gotoPage(1);
 }
+// 本机新加的记录立即显示在第1页，不等云端同步回来
+function kxShowLocalNew(id){
+  if(!id)return;
+  localStorage.setItem("ksjsb_page","1");
+  curPage=1;
+  let m={};
+  try{m=JSON.parse(localStorage.getItem("ksjsb_page_ids")||"{}")||{};}catch(e){m={};}
+  let arr=m["1"]||[];
+  if(arr.indexOf(id)<0)arr.unshift(id);
+  m["1"]=arr;
+  try{localStorage.setItem("ksjsb_page_ids",JSON.stringify(m));}catch(e){}
+  const t=parseInt(localStorage.getItem("ksjsb_total")||"0",10)||0;
+  localStorage.setItem("ksjsb_total",String(t+1));
+}
+
 function renderRecords(){
   const list=getRecords();
   const byId={};list.forEach((x,i)=>{if(x&&x.id)byId[x.id]=i;});
