@@ -99,7 +99,7 @@
   <div class="section">
     <label>⚙️ 主动同步策略</label>
     <div class="config-row">
-      <label><input type="checkbox" id="autoOn" checked style="width:auto;"> 自动同步本地变更（默认开）</label>
+      <label><input type="checkbox" id="autoOn" checked style="width:auto;"> 自动有条件同步（默认开）</label>
       <label>定时同步(秒):</label>
       <input type="number" id="syncNoDiff" value="60" min="10">
       <label>步长阈值(步):</label>
@@ -112,7 +112,8 @@
       <label>无操作下线(分钟):</label>
       <input type="number" id="autoOffMin" value="120" min="5" max="1440">
     </div>
-    <div style="font-size:12px;color:#666;margin-top:4px;">本地变更同步：有修改且距上次同步超过定时秒数 → 同步；累计步数到阈值 → 立即同步。无条件同步：不管有没有修改，距上次同步满设定秒数就与云端核对一次；网站打开先来一次；任何一次同步都会重置这两个计时。</div>
+    <button class="btn-stop" style="padding:3px 10px;font-size:12px;" onclick="toggleSyncHelp()">说明</button>
+    <div id="syncHelp" style="display:none;font-size:12px;color:#666;margin-top:4px;">自动有条件同步：有本地修改且距上次同步超过定时秒数 → 同步；累计步数达到阈值 → 立即同步，不看时间。<br>无条件同步：不管有没有修改，距上次同步满设定秒数就与云端核对一次；网站打开先来一次；任何一次同步都会重置这两个计时。</div>
     <div class="record-legend">
       <span><i class="sw sw-w"></i>白色：已与云端一致</span>
       <span><i class="sw sw-o"></i>橙色：本地已修改，待同步</span>
@@ -126,7 +127,6 @@
 
   <div class="btn-row">
     <button id="btnSync" class="btn-sync" onclick="doSync('', false)">🔄 立即同步</button>
-    <button id="autoSyncBtn" class="btn-auto" onclick="toggleAutoSync()">▶️ 自动同步本地变更（关闭）</button>
     <button class="btn-refresh" onclick="refreshVersion()">🔁 刷新显示</button>
   </div>
 
@@ -492,13 +492,8 @@ function refreshVersion() {
 
 function updateSyncStatusLabel() {
   const label = document.getElementById("syncStatusLabel");
-  label.textContent = "同步状态（自动同步本地变更: " + (autoOnWanted() ? "已开启" : "已关闭")
+  label.textContent = "同步状态（自动有条件同步: " + (autoOnWanted() ? "已开启" : "已关闭")
     + "；无条件同步: " + (uncondOnWanted() ? "已开启" : "已关闭") + "）";
-  const btn = document.getElementById("autoSyncBtn");
-  if (btn) {
-    if (autoOnWanted()) { btn.textContent = "⏹️ 自动同步本地变更（开启）"; btn.className = "btn-stop"; }
-    else { btn.textContent = "▶️ 自动同步本地变更（关闭）"; btn.className = "btn-auto"; }
-  }
 }
 
 function setStatus(text, kind) {
@@ -1143,7 +1138,7 @@ function startAuto() {
     const now = Date.now();
     let fired = false;
 
-    // 一、自动同步本地变更：有改动才同步，受定时秒数与步长阈值控制
+    // 一、自动有条件同步：有改动才同步，受定时秒数与步长阈值控制
     if (autoOnWanted()) {
       const steps = totalSteps();
       if (steps > 0) {
@@ -1172,7 +1167,7 @@ function startAuto() {
   };
 
   autoTimer = setInterval(tick, 5000);
-  appendWsLog("🔄 自动同步已启动：本地变更 " + (autoOnWanted() ? ("每" + noDiffSec + "秒/步长" + stepLimit) : "关")
+  appendWsLog("🔄 自动同步已启动：有条件 " + (autoOnWanted() ? ("每" + noDiffSec + "秒/步长" + stepLimit) : "关")
     + "；无条件 " + (uncondOnWanted() ? ("每" + uncondSec + "秒") : "关"));
   setStatus("自动同步已启动");
   updateSyncStatusLabel();
@@ -1188,21 +1183,10 @@ function stopAuto() {
   renderState();
 }
 
-function toggleAutoSync() {
-  if (autoOnWanted()) {
-    setAutoOn(false);
-    appendWsLog("🔴 已关闭自动同步本地变更");
-    setStatus("已关闭自动同步本地变更");
-  } else {
-    if (!checkLoginStatus()) return;
-    setAutoOn(true);
-    conflictPaused = false; // 手动开启视为用户已了解现状
-    appendWsLog("🟢 已开启自动同步本地变更");
-  }
-  const c = document.getElementById("autoOn");
-  if (c) c.checked = autoOnWanted();
-  refreshAutoTimer();
-  updateSyncStatusLabel();
+function toggleSyncHelp() {
+  const h = document.getElementById("syncHelp");
+  if (!h) return;
+  h.style.display = (h.style.display === "none") ? "block" : "none";
 }
 
 /* ======================= 与父页面通信 ======================= */
