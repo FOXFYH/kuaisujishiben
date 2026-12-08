@@ -192,7 +192,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.13"; // 面板版本；1.13：冲突面板推送到主界面
+const JIAOBEN_BANBEN = "1.14"; // 面板版本；1.14：同步提醒显示到主界面左上角
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -583,6 +583,12 @@ function setStatus(text, kind) {
   el.innerText = text;
   el.className = "status " + (kind === "error" ? "status-error" : kind === "warn" ? "status-warn" : kind === "info" ? "status-info" : "status-success");
   updateSyncStatusLabel();
+  // 同步提醒同步显示到主界面左上角（网站名称下面）
+  try {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: "kxStatus", text: text, kind: kind || "" }, "*");
+    }
+  } catch (e) { }
 }
 function appendWsLog(msg) {
   const log = document.getElementById("wsLog");
