@@ -22,6 +22,11 @@
     .tag{background:#e9ecef;padding:4px 8px;border-radius:6px}
     .stat-grid{display:flex;flex-wrap:wrap;gap:6px;font-size:13px}
     .stat-grid .tag b{color:#0d47a1}
+    .record-legend{display:flex;gap:10px;font-size:12px;margin-top:8px;color:#666;flex-wrap:wrap}
+    .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #ddd;vertical-align:-2px;margin-right:3px}
+    .sw-w{background:#fff}
+    .sw-o{background:#fff3e0;border-color:#ffb74d}
+    .sw-r{background:#ffebee;border-color:#e57373}
     .log-box{height:160px;background:#f8f9fa;border:1px solid #ddd;border-radius:8px;padding:8px;
       font-size:12px;white-space:pre-wrap;overflow-y:auto;margin-top:6px}
     .status{padding:8px 10px;border-radius:6px;margin:8px 0;font-size:14px}
@@ -69,6 +74,7 @@
       <div class="tag">当前页: <b id="stPage">1/1</b></div>
       <div class="tag">总条数: <b id="stTotal">0</b></div>
       <div class="tag">待上传: <b id="stDirty">0</b></div>
+      <div class="tag">累计步数: <b id="stSteps">0</b></div>
       <div class="tag">上次同步: <b id="stLast">无</b></div>
       <div class="tag">WebSocket: <b id="stWs">已停用</b></div>
     </div>
@@ -105,16 +111,21 @@
   </div>
 
   <div class="section">
-    <label>⚙️ 主动同步配置</label>
+    <label>⚙️ 主动同步策略</label>
     <div class="config-row">
-      <label>无差异间隔(秒):</label>
+      <label><input type="checkbox" id="autoOn" checked style="width:auto;"> 自动同步（默认开）</label>
+      <label>定时同步(秒):</label>
       <input type="number" id="syncNoDiff" value="60" min="10">
-      <label>有差异间隔(秒):</label>
-      <input type="number" id="syncDiff" value="15" min="5">
-      <label>差异阈值:</label>
-      <input type="number" id="diffLimit" value="10" min="1">
-      <label>最长运行时间(小时):</label>
+      <label>步长阈值(步):</label>
+      <input type="number" id="stepLimit" value="5" min="1">
+      <label>最长运行(小时):</label>
       <input type="number" id="maxRunTime" value="4" min="1" max="24">
+    </div>
+    <div style="font-size:12px;color:#666;margin-top:4px;">有本地修改（终点号≠起点号）且距上次同步超过定时秒数 → 同步；累计步数（所有记录与系统行各自步数之和）达到阈值 → 立即同步，不看时间。</div>
+    <div class="record-legend">
+      <span><i class="sw sw-w"></i>白色：已与云端一致</span>
+      <span><i class="sw sw-o"></i>橙色：本地已修改，待同步</span>
+      <span><i class="sw sw-r"></i>红色：同步冲突，待人工处置</span>
     </div>
     <div class="btn-row" style="margin:6px 0 0;">
       <button class="btn-sync" onclick="saveAllCfg()">💾 保存设置</button>
@@ -208,17 +219,25 @@ function kxLogAdd(o) {
 }
 // 同步参数落盘：改一次就记住，下次打开沿用
 const CFG_KEYS = {
-  syncNoDiff: "ksjsb_cfg_noDiff", syncDiff: "ksjsb_cfg_diff",
-  diffLimit: "ksjsb_cfg_diffLimit", maxRunTime: "ksjsb_cfg_maxRun",
+  syncNoDiff: "ksjsb_cfg_noDiff", stepLimit: "ksjsb_cfg_step",
+  maxRunTime: "ksjsb_cfg_maxRun",
   heartbeatSec: "ksjsb_cfg_heartbeat", broadcastCount: "ksjsb_cfg_bcastN",
   broadcastSec: "ksjsb_cfg_bcastSec"
 };
+const AUTO_ON_KEY = "ksjsb_auto_on";
+function autoOnWanted() {
+  const v = localStorage.getItem(AUTO_ON_KEY);
+  return v === null ? true : v !== "0";
+}
+function setAutoOn(on) { localStorage.setItem(AUTO_ON_KEY, on ? "1" : "0"); }
 function loadSyncCfg() {
   for (const id in CFG_KEYS) {
     const v = localStorage.getItem(CFG_KEYS[id]);
     const el = document.getElementById(id);
     if (v !== null && el) el.value = v;
   }
+  const c = document.getElementById("autoOn");
+  if (c) c.checked = autoOnWanted();
 }
 function bindSyncCfg() {
   for (const id in CFG_KEYS) {
@@ -228,6 +247,12 @@ function bindSyncCfg() {
       localStorage.setItem(CFG_KEYS[id], el.value);
     });
   }
+  const c = document.getElementById("autoOn");
+  if (c) c.addEventListener("change", function () {
+    setAutoOn(c.checked);
+    if (c.checked) startAuto(); else stopAuto();
+    renderState();
+  });
 }
 // 取参数：存档优先，其次输入框，最后默认值（避免刷新时序导致读到默认值）
 function cfgNum(id, fallback) {
@@ -243,11 +268,43 @@ function cfgNum(id, fallback) {
   }
   return fallback;
 }
+// 累计步数：所有记录（含墓碑）与系统行各自的 终点号−起点号 之和
+function totalSteps() {
+  let n = 0;
+  try {
+    const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || [];
+    for (let i = 0; i < arr.length; i++) {
+      const r = arr[i];
+      if (!r) continue;
+      const s = Number(r._s) || 1, e = Number(r._e) || s;
+      if (e > s) n += e - s;
+      else if (r._dirty || r.deleted) n += 1;
+    }
+  } catch (e) { }
+  ["cfg_people", "cfg_leader", "cfg_status4"].forEach(function (k) {
+    const val = localStorage.getItem(k);
+    if (val === null) return;
+    const last = localStorage.getItem(k + "_y");
+    const s = Number(localStorage.getItem(k + "_s") || 1);
+    const e = Number(localStorage.getItem(k + "_e") || s);
+    let d = Math.max(0, e - s);
+    if (last === null) { if (val !== "") d = Math.max(d, 1); }
+    else if (last !== val) d = Math.max(d, 1);
+    n += d;
+  });
+  return n;
+}
+function lastSyncTs() {
+  const t = Number(localStorage.getItem("ksjsb_last_sync_ts") || 0);
+  return t > 0 ? t : 0;
+}
 // 设置页：把当前真实运行状态显示出来
 function renderState() {
   const el = function (id) { return document.getElementById(id); };
   if (!el("stAuto")) return;
-  el("stAuto").textContent = autoTimer ? ("开启(" + Math.round(autoIntervalMs / 1000) + "秒)") : "关闭";
+  el("stAuto").textContent = autoTimer
+    ? ("开启(定时" + Math.round(autoIntervalMs / 1000) + "秒/步长" + cfgNum("stepLimit", 5) + "步)")
+    : "关闭";
   const p = parseInt(localStorage.getItem(PAGE_KEY) || "1", 10) || 1;
   const tp = parseInt(localStorage.getItem(PAGES_KEY) || "1", 10) || 1;
   el("stPage").textContent = p + "/" + tp;
@@ -261,6 +318,7 @@ function renderState() {
     }
   } catch (e) { }
   el("stDirty").textContent = String(dirty);
+  const st = el("stSteps"); if (st) st.textContent = String(totalSteps());
   let last = null;
   try { last = JSON.parse(localStorage.getItem("ksjsb_last_sync") || "null"); } catch (e) { last = null; }
   el("stLast").textContent = last ? (last.t + " · " + last.耗时 + "ms · 码" + last.码) : "无";
@@ -271,15 +329,19 @@ function saveAllCfg() {
     const el = document.getElementById(id);
     if (el) localStorage.setItem(CFG_KEYS[id], el.value);
   }
-  const wasAuto = !!autoTimer, wasHb = !!heartbeatTimer;
-  if (wasAuto) startAuto();          // 直接用新参数重启自动同步
+  const c = document.getElementById("autoOn");
+  const on = c ? !!c.checked : autoOnWanted();
+  setAutoOn(on);
+  const wasHb = !!heartbeatTimer;
+  if (on) startAuto(); else stopAuto();
   if (wasHb) startHeartbeat();       // 心跳参数即时生效
   lastVersionCheck.time = Date.now();
   renderState();
-  setStatus("设置已保存" + (wasAuto ? "，自动同步已按新参数重启" : ""));
+  setStatus("设置已保存" + (on ? "，自动同步已按新配置运行" : "，自动同步已关闭"));
 }
 function resetAllCfg() {
   for (const id in CFG_KEYS) localStorage.removeItem(CFG_KEYS[id]);
+  localStorage.removeItem(AUTO_ON_KEY);
   location.reload();
 }
 function renderKXLog() {
@@ -588,6 +650,7 @@ async function doSyncKX(isAuto, isRetry) {
       const hhmmss = stamp.slice(8, 10) + ":" + stamp.slice(10, 12) + ":" + stamp.slice(12, 14);
       try {
         localStorage.setItem("ksjsb_last_sync", JSON.stringify({ t: hhmmss, 耗时: dur, 码: c }));
+        localStorage.setItem("ksjsb_last_sync_ts", String(Date.now()));
       } catch (e) { }
       kxLogAdd({
         时间: hhmmss,
@@ -684,6 +747,11 @@ function applyKX(r) {
   });
   localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(out));
 
+  // 红色标记以本次回包为准：既没有新冲突、也没有未处置的，就清掉
+  if (!(conflicts.length) && !kxConflictsNow.length) {
+    try { localStorage.setItem("ksjsb_conflict_ids", "[]"); } catch (e) { }
+  }
+
   // 分页状态：记下本页 ID 顺序与总数，主界面按页取
   if (r["总条数"] !== undefined) {
     localStorage.setItem(TOTAL_KEY, String(r["总条数"] || 0));
@@ -718,8 +786,18 @@ function applyKX(r) {
 }
 
 let kxConflictsNow = [];
+// 把待人工处置的冲突记录 ID 落盘，主界面据此把卡片标红
+function saveConflictIds() {
+  const ids = [];
+  (kxConflictsNow || []).forEach(function (c) {
+    if (c && !c.系统 && c.id) ids.push(String(c.id));
+  });
+  try { localStorage.setItem("ksjsb_conflict_ids", JSON.stringify(ids)); } catch (e) { }
+  notifyParentToRefresh();
+}
 function showKXConflicts(list) {
   kxConflictsNow = list || [];
+  saveConflictIds();
   let box = document.getElementById("kxConflictBox");
   if (!box) {
     box = document.createElement("div");
@@ -799,6 +877,7 @@ function kxResolve(idx, action) {
       localStorage.setItem("jichibang_force", JSON.stringify(a));
     }
     kxConflictsNow.splice(idx, 1);
+    saveConflictIds();
     if (!kxConflictsNow.length) { closeKXConflicts(); doSyncKX(false); }
     else showKXConflicts(kxConflictsNow);
     return;
@@ -828,6 +907,7 @@ function kxResolve(idx, action) {
       localStorage.setItem(STORAGE_KEYS.records, JSON.stringify(localAll));
     }
     kxConflictsNow.splice(idx, 1);
+    saveConflictIds();
     notifyParentToRefresh();
     if (!kxConflictsNow.length) closeKXConflicts();
     else showKXConflicts(kxConflictsNow);
@@ -1312,7 +1392,7 @@ function saveYonghuID() {
   appendWsLog("✅ 用户ID已保存：" + v);
   if (changed) { try { if (ws) ws.close(); } catch (e) { } ws = null; }
   initWebSocket();
-  startAuto();
+  if (autoOnWanted()) startAuto();
 }
 
 let lastVersionCheck = { local: 0, cloud: 0, time: Date.now() };
@@ -1328,39 +1408,46 @@ function startAuto() {
 
   stopAuto();
   const noDiffSec = cfgNum("syncNoDiff", 60);
-  const diffSec = cfgNum("syncDiff", 15);
-  const diffLimit = cfgNum("diffLimit", 10);
+  const stepLimit = cfgNum("stepLimit", 5);
   const maxRunMs = cfgNum("maxRunTime", 4) * 3600 * 1000;
+  autoIntervalMs = noDiffSec * 1000;
+  let lastAttempt = 0;
 
-  const smartSync = function () {
+  const tick = function () {
     if (!isUserLoggedIn()) { stopAuto(); setStatus("自动同步已暂停（未登录）", "warn"); return; }
     if (conflictPaused) { pauseAutoForConflict(); return; }
-    if (syncInFlight) { appendWsLog("⏳ 上一轮同步未结束，跳过本轮"); return; }
+    if (syncInFlight) return;
 
-    const local = getLocalVer();
-    const cloud = getBediyunbanben();
-
-    if (local !== lastVersionCheck.local || cloud !== lastVersionCheck.cloud) {
-      lastVersionCheck = { local: local, cloud: cloud, time: Date.now() };
-      appendWsLog("📊 版本号变化: 本地=" + local + ", 云端=" + cloud);
-    } else if (Date.now() - lastVersionCheck.time > maxRunMs) {
-      appendWsLog("⏰ 长时间无版本变化，自动停止同步");
-      stopAuto();
-      setStatus("自动同步已自动停止（长时间无版本变化）", "warn");
+    const steps = totalSteps();
+    if (steps <= 0) {
+      if (Date.now() - lastVersionCheck.time > maxRunMs) {
+        appendWsLog("⏰ 长时间无本地修改，自动停止同步");
+        stopAuto();
+        setStatus("自动同步已自动停止（长时间无修改）", "warn");
+      }
       return;
     }
-    doSync("", true);
+    lastVersionCheck.time = Date.now();   // 有本地修改即视为活跃
+
+    const now = Date.now();
+    // 步长够了立即同步（10 秒内不重复触发，防失败重刷）；否则看定时：距上次同步/尝试超过定时秒数
+    const dueByStep = steps >= stepLimit && (now - lastAttempt >= 10000);
+    const dueByTime = (now - Math.max(lastSyncTs(), lastAttempt)) >= autoIntervalMs;
+    if (dueByStep || dueByTime) {
+      lastAttempt = now;
+      appendWsLog(dueByStep
+        ? ("📶 累计步数 " + steps + " 步达到阈值 " + stepLimit + "，触发同步")
+        : ("⏱️ 有本地修改且距上次同步超过 " + noDiffSec + " 秒，触发同步"));
+      doSync("", true);
+    }
   };
 
-  const diff = Math.abs(getBediyunbanben() - getLocalVer());
-  const interval = diff === 0 ? noDiffSec * 1000 : diffSec * 1000;
-  autoIntervalMs = interval;
-  smartSync();
-  autoTimer = setInterval(smartSync, interval);
-  appendWsLog("🔄 自动同步已启动，间隔 " + (diff === 0 ? noDiffSec : diffSec) + " 秒");
+  autoTimer = setInterval(tick, 5000);
+  appendWsLog("🔄 自动同步已启动：定时 " + noDiffSec + " 秒 / 步长阈值 " + stepLimit + " 步");
   setStatus("自动同步已启动");
   updateSyncStatusLabel();
   renderState();
+  tick();
 }
 
 function stopAuto() {
@@ -1374,6 +1461,7 @@ function stopAuto() {
 
 function toggleAutoSync() {
   if (autoTimer) {
+    setAutoOn(false);
     stopAuto();
     stopHeartbeat();
     if (ws) { try { ws.close(); } catch (e) { } ws = null; }
@@ -1382,12 +1470,15 @@ function toggleAutoSync() {
     setStatus("自动同步已停止");
   } else {
     if (!checkLoginStatus()) return;
+    setAutoOn(true);
     conflictPaused = false; // 手动开启视为用户已了解现状
     startAuto();
     initWebSocket();
     startHeartbeat();
     appendWsLog("🟢 已开启自动同步、心跳与 WebSocket");
   }
+  const c = document.getElementById("autoOn");
+  if (c) c.checked = !!autoTimer;
   updateSyncStatusLabel();
 }
 
@@ -1424,7 +1515,7 @@ window.addEventListener('message', function (e) {
       setStatus("就绪");
       initWebSocket();
       startHeartbeat();
-      startAuto();
+      if (autoOnWanted()) startAuto();
       try { if (window.parent !== window) window.parent.postMessage({ type: 'loginSyncReady' }, '*'); } catch (err) { }
     } else {
       setStatus("请先登录", "error");
@@ -1455,7 +1546,7 @@ window.onload = function () {
     setStatus("就绪");
     initWebSocket();
     startHeartbeat();
-    startAuto();
+    if (autoOnWanted()) startAuto();
   } else {
     setStatus("请先登录", "error");
     setWsStatus("未登录，WebSocket未连接", true);
