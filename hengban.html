@@ -254,7 +254,7 @@ button.future{background:#999;color:white}
       设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
-    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=113"></iframe>
+    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=114"></iframe>
   </div>
 
   <div class="top-container">
@@ -369,8 +369,8 @@ button.future{background:#999;color:white}
   <div class="modal-content">
     <div class="modal-title">编辑名单（一行一个）</div>
     <textarea class="modal-textarea" id="peopleText"></textarea>
-    <div class="modal-title">编辑负责人</div>
-    <textarea class="modal-textarea" id="leaderText"></textarea>
+    <div class="modal-title">勾选负责人（可多选）</div>
+    <div id="leaderPickGrid" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:10px 0;max-height:180px;overflow-y:auto;"></div>
     <div style="display:flex;gap:10px;margin-top:10px;">
       <button onclick="savePeopleAndLeader()">保存</button>
       <button class="gray" onclick="closePeopleModal()">取消</button>
@@ -1015,10 +1015,24 @@ function addManyToTrash(items){const t=getTrash();t.push(...items);setTrash(t)}
 
 function getPeopleText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(PEOPLE_KEY)||"人1\n人2\n人3\n人4\n人5"}
 function setPeopleText(t){incLocalVersion();localStorage.setItem(PEOPLE_KEY,t);localStorage.setItem(PEOPLE_KEY+"_mtime",now14())}
-function getPeople(){return getPeopleText().split('\n').map(i=>i.trim()).filter(Boolean)}
-function getLeaderText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(LEADER_KEY)||"组长A\n组长B\n组长C"}
-function setLeaderText(t){incLocalVersion();localStorage.setItem(LEADER_KEY,t);localStorage.setItem(LEADER_KEY+"_mtime",now14())}
-function getLeaders(){return getLeaderText().split('\n').map(i=>i.trim()).filter(Boolean)}
+function getPeople(){return getPeopleText().split('\n').map(i=>i.trim().replace(/\*+$/,"")).filter(Boolean)}
+// 旧数据合并：把原来单独的负责人行并进学生名单，名字后加 * 标记
+function mergeLeaderIntoPeople(){
+  if(!localStorage.getItem('yonghuID'))return;
+  const raw=localStorage.getItem(PEOPLE_KEY);
+  if(raw===null)return;
+  if(raw.split('\n').some(x=>/\*$/.test(x.trim())))return;
+  const leaders=(localStorage.getItem(LEADER_KEY)||'').split('\n').map(x=>x.trim()).filter(Boolean);
+  if(!leaders.length)return;
+  const lines=raw.split('\n').map(x=>x.trim()).filter(Boolean).map(n=>leaders.indexOf(n)>=0?n+'*':n);
+  localStorage.setItem(PEOPLE_KEY,lines.join('\n'));
+  localStorage.setItem(PEOPLE_KEY+'_mtime',now14());
+}
+function getLeaderText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(LEADER_KEY)||""}
+function getLeaders(){
+  return getPeopleText().split('\n').map(i=>i.trim()).filter(i=>/\*$/.test(i))
+    .map(i=>i.replace(/\*+$/,"").trim()).filter(Boolean);
+}
 
 function getStatusText(){if(!localStorage.getItem('yonghuID'))return"";return localStorage.getItem(STATUS_KEY)||`出勤>上午>第一节>正常
 出勤>上午>第一节>迟到
@@ -1113,9 +1127,30 @@ function renderStudents(){
   });
 }
 
-function openPeopleEdit(){document.getElementById('peopleText').value=getPeopleText();document.getElementById('leaderText').value=getLeaderText();showModal('peopleModal');}
+function openPeopleEdit(){
+  const ta=document.getElementById('peopleText');ta.value=getPeopleText();
+  const keep={};getLeaders().forEach(n=>{keep[n]=1;});
+  const rebuild=function(){
+    const g=document.getElementById('leaderPickGrid');
+    g.querySelectorAll('input').forEach(cb=>{keep[cb.value]=cb.checked;});
+    g.innerHTML='';
+    ta.value.split('\n').map(x=>x.trim().replace(/\*+$/,"")).filter(Boolean).forEach(n=>{
+      const lab=document.createElement('label');
+      lab.style.cssText='display:flex;align-items:center;gap:4px;font-size:13px;padding:4px 6px;border:1px solid #eee;border-radius:6px;';
+      const cb=document.createElement('input');cb.type='checkbox';cb.value=n;cb.checked=!!keep[n];
+      lab.appendChild(cb);lab.appendChild(document.createTextNode(n));g.appendChild(lab);
+    });
+  };
+  ta.oninput=rebuild;rebuild();
+  showModal('peopleModal');
+}
 function openStatusEdit(){document.getElementById('statusText').value=getStatusText();showModal('statusModal');}
-function savePeopleAndLeader(){setPeopleText(document.getElementById('peopleText').value);setLeaderText(document.getElementById('leaderText').value);closePeopleModal();renderAll();}
+function savePeopleAndLeader(){
+  const checked={};document.querySelectorAll('#leaderPickGrid input:checked').forEach(cb=>{checked[cb.value]=1;});
+  const lines=document.getElementById('peopleText').value.split('\n').map(x=>x.trim().replace(/\*+$/,"")).filter(Boolean);
+  setPeopleText(lines.map(n=>checked[n]?(n+'*'):n).join('\n'));
+  closePeopleModal();renderAll();
+}
 function saveStatus(){setStatusText(document.getElementById('statusText').value);closeStatusModal();renderAll();}
 
 function generate(){
@@ -1358,6 +1393,7 @@ function renderTrashNotes(){
 function renderAll(){
   // 未登录时把本机残留一并清掉，避免手机端还能看到上次的学生名单
   if(!localStorage.getItem('yonghuID'))clearUserLocalData();
+  mergeLeaderIntoPeople();   // 旧负责人行并入学生名单（一次性）
   renderStudents();
   loadLeaderSelect();
   loadLv1();
