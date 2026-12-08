@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.07</title>
+<title>快速记事横版 v1.08</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -115,7 +115,7 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
   font-weight:bold;
   color:#2196F3;
   padding-left:24px;
-  padding-right:60px;
+  padding-right:8px;
   line-height:1.4;
   height:48px;
   display:-webkit-box;
@@ -125,15 +125,24 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
   overflow:hidden;
 }
 .note-time{
-  position:absolute;
-  right:0;
-  bottom:0;
   font-size:13px;
   background:#eee;
   padding:3px 8px;
   border-radius:6px;
   white-space:nowrap;
 }
+
+.note-card{position:relative;padding-bottom:44px;}
+.note-foot{
+  position:absolute;
+  left:10px;
+  right:10px;
+  bottom:10px;
+  display:flex;
+  align-items:flex-end;
+  gap:4px;
+}
+.note-foot .note-btns{flex:1;margin-top:0;}
 
 .note-people{
   flex-grow:1;
@@ -352,6 +361,10 @@ button.future{background:#999;color:white}
 
 <div id="editPeopleModal" class="modal">
   <div class="modal-content">
+    <div style="display:flex;gap:6px;margin-bottom:10px;">
+      <button class="gray" style="flex:1;padding:6px;" onclick="editCopyRecord()">复制</button>
+      <button class="red" style="flex:1;padding:6px;" onclick="editDeleteRecord()">删除</button>
+    </div>
     <div class="modal-title">编辑记录</div>
     <textarea class="modal-textarea" id="editStatus"></textarea>
     <select id="editLeaderSelect" style="width:100%;padding:10px;border-radius:6px;border:1px solid #ccc;margin-bottom:10px;"></select>
@@ -1246,6 +1259,23 @@ function openEditPeopleModal(i){
   showModal('editPeopleModal');
 }
 
+// 编辑界面顶部的快捷操作：复制 / 删除
+function editCopyRecord(){
+  if(currentEditIndex<0)return;
+  const r=getRecords()[currentEditIndex];
+  if(r)copyRecord(r);
+}
+function editDeleteRecord(){
+  if(currentEditIndex<0)return;
+  if(!confirm('确定删除？'))return;
+  const all=getRecords();
+  const item=all.splice(currentEditIndex,1)[0];
+  addToTrash(item);
+  setRecords(all);
+  closeEditPeopleModal();
+  renderNotes();renderStarNotes();renderAllNotes();
+}
+
 function saveEditedPeople(){
   if(currentEditIndex===-1)return;
   const t=document.getElementById('editStatus').value.trim();
@@ -1312,8 +1342,7 @@ function makeNoteCard(i,isTrash=false){
   const star=document.createElement('div');star.className='note-star';star.textContent=r.star?'★':'☆';
   if(!isTrash)star.onclick=()=>toggleStar(i);
   const title=document.createElement('div');title.className='note-title';title.textContent=r.status;
-  const time=document.createElement('div');time.className='note-time';time.textContent=r.time;
-  h.append(star,title,time);c.appendChild(h);
+  h.append(star,title);c.appendChild(h);
   const p=document.createElement('div');p.className='note-people';
   r.people.forEach(o=>{
     const span=document.createElement('span');
@@ -1333,6 +1362,7 @@ function makeNoteCard(i,isTrash=false){
   if(r.leader){const sp=document.createElement('span');sp.className='pill leader';sp.textContent=r.leader;p.appendChild(sp);}
   c.appendChild(p);
   if(r.note){const n=document.createElement('div');n.className='note-note';n.textContent=r.note;c.appendChild(n);}
+  const foot=document.createElement('div');foot.className='note-foot';
   const b=document.createElement('div');b.className='note-btns';
   if(isTrash){
     const res=document.createElement('button');res.className='red';res.textContent='撤回';res.onclick=()=>restoreFromTrash(i);
@@ -1340,12 +1370,13 @@ function makeNoteCard(i,isTrash=false){
     b.append(res,del);
   }else{
     const e=document.createElement('button');e.className='gray';e.textContent='编辑';e.onclick=()=>openEditPeopleModal(i);
-    const cp=document.createElement('button');cp.className='gray';cp.textContent='复制';cp.onclick=()=>copyRecord(r);
     const n=document.createElement('button');n.className='gray';n.textContent='备注';n.onclick=()=>openNoteModal(i);
-    const d=document.createElement('button');d.className='red';d.textContent='删除';d.onclick=()=>{if(!confirm('确定删除？'))return;const all=getRecords();const item=all.splice(i,1)[0];addToTrash(item);setRecords(all);renderNotes();renderStarNotes();};
-    b.append(e,cp,n,d);
+    b.append(e,n);
   }
-  c.appendChild(b);
+  foot.appendChild(b);
+  const time=document.createElement('div');time.className='note-time';time.textContent=r.time;
+  foot.appendChild(time);
+  c.appendChild(foot);
   return c;
 }
 
