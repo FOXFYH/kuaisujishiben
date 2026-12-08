@@ -1331,7 +1331,7 @@ function makeNoteCard(i,isTrash=false){
     foot.appendChild(b);
   }else{
     const n=document.createElement('button');n.className='gray';n.textContent='备注';n.onclick=()=>openNoteModal(i);
-    n.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
+    n.style.cssText='flex:none;padding:4px 10px;font-size:13px;margin-left:auto;';
     const e=document.createElement('button');e.className='gray';e.textContent='编辑';e.onclick=()=>openEditPeopleModal(i);
     e.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
     foot.append(n,e);
