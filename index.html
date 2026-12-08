@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.14</title>
+<title>快速记事 v1.15</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -334,10 +334,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 <div class="main-page">
   <!-- 登录状态显示 -->
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-    <div style="display:flex;flex-direction:column;min-width:0;flex:1;">
-      <div class="page-title">快速记事</div>
-      <div id="kxTopStatus" style="font-size:12px;color:#888;line-height:1.2;min-height:15px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
-    </div>
+    <div class="page-title">快速记事</div>
     <div style="display:flex;align-items:center;gap:12px;">
       <!-- 立即同步按钮 -->
       <button id="syncBtn" style="padding:4px 8px;background:#1890ff;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="doSync()">立即同步</button>
@@ -370,6 +367,9 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     </div>
   </div>
   
+  <!-- 同步提醒悬浮窗：浮在左上角，1.5 秒自动撤下，不占版面 -->
+  <div id="kxTopStatus" style="position:fixed;left:8px;top:42px;z-index:10060;display:none;max-width:min(80vw,420px);padding:6px 10px;background:rgba(255,255,255,0.97);border:1px solid #e3e3e3;border-left:4px solid #1565c0;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,0.14);font-size:12px;line-height:1.3;color:#666;pointer-events:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+
   <div class="main-grid" id="mainGrid"></div>
 
   <div class="input-row">
@@ -522,7 +522,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     设置 / 同步控制
     <button id="closeSyncBtn" onclick="hideSyncIframe()">关闭</button>
   </div>
-  <iframe id="syncIframe" src="tongbu.html?v=119"></iframe>
+  <iframe id="syncIframe" src="tongbu.html?v=120"></iframe>
 </div>
 
 <!-- 登录窗口 -->
@@ -563,9 +563,14 @@ window.addEventListener('message', function(e) {
     closeKxConflict();
   } else if (e.data && e.data.type === 'kxStatus') {
     const el = document.getElementById('kxTopStatus');
-    if (el) {
-      el.textContent = e.data.text || '';
-      el.style.color = e.data.kind === 'error' ? '#c62828' : e.data.kind === 'warn' ? '#8a6d00' : e.data.kind === 'success' ? '#2e7d32' : e.data.kind === 'info' ? '#1565c0' : '#888';
+    if (el && e.data.text) {
+      const c = e.data.kind === 'error' ? '#c62828' : e.data.kind === 'warn' ? '#8a6d00' : e.data.kind === 'success' ? '#2e7d32' : e.data.kind === 'info' ? '#1565c0' : '#888';
+      el.textContent = e.data.text;
+      el.style.color = c;
+      el.style.borderLeftColor = c;
+      el.style.display = 'block';
+      if (window.__kxTopT) clearTimeout(window.__kxTopT);
+      window.__kxTopT = setTimeout(function () { el.style.display = 'none'; el.textContent = ''; window.__kxTopT = null; }, 1500);
     }
   } else if (e.data.type === 'loginSyncReady') {
     // 接收同步iframe登录同步就绪通知
@@ -750,7 +755,7 @@ function doSync() {
   // 检查iframe是否已经加载了tongbu.html
   if (syncIframe.src === '' || !syncIframe.src.includes('tongbu.html')) {
     // 加载tongbu.html
-    syncIframe.src = 'tongbu.html?v=119';
+    syncIframe.src = 'tongbu.html?v=120';
     
     // 等待iframe加载完成后再执行同步
     syncIframe.onload = function() {
