@@ -99,15 +99,20 @@
   <div class="section">
     <label>⚙️ 主动同步策略</label>
     <div class="config-row">
-      <label><input type="checkbox" id="autoOn" checked style="width:auto;"> 自动同步（默认开）</label>
+      <label><input type="checkbox" id="autoOn" checked style="width:auto;"> 自动同步本地变更（默认开）</label>
       <label>定时同步(秒):</label>
       <input type="number" id="syncNoDiff" value="60" min="10">
       <label>步长阈值(步):</label>
       <input type="number" id="stepLimit" value="5" min="1">
+    </div>
+    <div class="config-row">
+      <label><input type="checkbox" id="uncondOn" checked style="width:auto;"> 无条件同步（默认开）</label>
+      <label>无条件间隔(秒):</label>
+      <input type="number" id="uncondSec" value="300" min="10">
       <label>无操作下线(分钟):</label>
       <input type="number" id="autoOffMin" value="120" min="5" max="1440">
     </div>
-    <div style="font-size:12px;color:#666;margin-top:4px;">有本地修改（终点号≠起点号）且距上次同步超过定时秒数 → 同步；累计步数（所有记录与系统行各自步数之和）达到阈值 → 立即同步，不看时间。</div>
+    <div style="font-size:12px;color:#666;margin-top:4px;">本地变更同步：有修改且距上次同步超过定时秒数 → 同步；累计步数到阈值 → 立即同步。无条件同步：不管有没有修改，距上次同步满设定秒数就与云端核对一次；网站打开先来一次；任何一次同步都会重置这两个计时。</div>
     <div class="record-legend">
       <span><i class="sw sw-w"></i>白色：已与云端一致</span>
       <span><i class="sw sw-o"></i>橙色：本地已修改，待同步</span>
@@ -121,7 +126,7 @@
 
   <div class="btn-row">
     <button id="btnSync" class="btn-sync" onclick="doSync('', false)">🔄 立即同步</button>
-    <button id="autoSyncBtn" class="btn-auto" onclick="toggleAutoSync()">▶️ 自动同步（关闭）</button>
+    <button id="autoSyncBtn" class="btn-auto" onclick="toggleAutoSync()">▶️ 自动同步本地变更（关闭）</button>
     <button class="btn-refresh" onclick="refreshVersion()">🔁 刷新显示</button>
   </div>
 
@@ -200,9 +205,10 @@ function kxLogAdd(o) {
 // 同步参数落盘：改一次就记住，下次打开沿用
 const CFG_KEYS = {
   syncNoDiff: "ksjsb_cfg_noDiff", stepLimit: "ksjsb_cfg_step",
-  autoOffMin: "ksjsb_cfg_offMin"
+  uncondSec: "ksjsb_cfg_uncondSec", autoOffMin: "ksjsb_cfg_offMin"
 };
 const AUTO_ON_KEY = "ksjsb_auto_on";
+const UNCOND_ON_KEY = "ksjsb_uncond_on";
 const ACTIVE_KEY = "ksjsb_last_active_ts";
 const OFFLINE_KEY = "ksjsb_offline";
 function autoOnWanted() {
@@ -210,6 +216,11 @@ function autoOnWanted() {
   return v === null ? true : v !== "0";
 }
 function setAutoOn(on) { localStorage.setItem(AUTO_ON_KEY, on ? "1" : "0"); }
+function uncondOnWanted() {
+  const v = localStorage.getItem(UNCOND_ON_KEY);
+  return v === null ? true : v !== "0";
+}
+function setUncondOn(on) { localStorage.setItem(UNCOND_ON_KEY, on ? "1" : "0"); }
 function getLastActiveTs() {
   const t = Number(localStorage.getItem(ACTIVE_KEY) || 0);
   return t > 0 ? t : 0;
@@ -220,7 +231,7 @@ function markUserActive() {
     localStorage.removeItem(OFFLINE_KEY);
     appendWsLog("🟢 检测到人工操作，恢复在线");
     setStatus("已恢复在线");
-    if (autoOnWanted() && !autoTimer) startAuto();
+    if ((autoOnWanted() || uncondOnWanted()) && !autoTimer) startAuto();
   }
 }
 // 设置分页：系统设置 / 班级设置，记住上次打开的分页
@@ -255,6 +266,8 @@ function loadSyncCfg() {
   }
   const c = document.getElementById("autoOn");
   if (c) c.checked = autoOnWanted();
+  const u = document.getElementById("uncondOn");
+  if (u) u.checked = uncondOnWanted();
 }
 function bindSyncCfg() {
   for (const id in CFG_KEYS) {
@@ -267,9 +280,20 @@ function bindSyncCfg() {
   const c = document.getElementById("autoOn");
   if (c) c.addEventListener("change", function () {
     setAutoOn(c.checked);
-    if (c.checked) startAuto(); else stopAuto();
+    refreshAutoTimer();
     renderState();
   });
+  const u = document.getElementById("uncondOn");
+  if (u) u.addEventListener("change", function () {
+    setUncondOn(u.checked);
+    refreshAutoTimer();
+    renderState();
+  });
+}
+// 两个开关只要有一个开着，就保留定时器；都关才停
+function refreshAutoTimer() {
+  if (autoOnWanted() || uncondOnWanted()) startAuto();
+  else stopAuto();
 }
 // 取参数：存档优先，其次输入框，最后默认值（避免刷新时序导致读到默认值）
 function cfgNum(id, fallback) {
@@ -367,7 +391,8 @@ function renderState() {
   const el = function (id) { return document.getElementById(id); };
   if (!el("stAuto")) return;
   el("stAuto").textContent = autoTimer
-    ? ("开启(定时" + Math.round(autoIntervalMs / 1000) + "秒/步长" + cfgNum("stepLimit", 5) + "步)")
+    ? ("开启(本地" + (autoOnWanted() ? (Math.round(autoIntervalMs / 1000) + "秒/步长" + cfgNum("stepLimit", 5)) : "关")
+      + "；无条件" + (uncondOnWanted() ? (cfgNum("uncondSec", 300) + "秒") : "关") + ")")
     : "关闭";
   const p = parseInt(localStorage.getItem(PAGE_KEY) || "1", 10) || 1;
   const tp = parseInt(localStorage.getItem(PAGES_KEY) || "1", 10) || 1;
@@ -396,14 +421,18 @@ function saveAllCfg() {
   const c = document.getElementById("autoOn");
   const on = c ? !!c.checked : autoOnWanted();
   setAutoOn(on);
-  if (on) startAuto(); else stopAuto();
+  const u = document.getElementById("uncondOn");
+  const uOn = u ? !!u.checked : uncondOnWanted();
+  setUncondOn(uOn);
+  refreshAutoTimer();
   lastVersionCheck.time = Date.now();
   renderState();
-  setStatus("设置已保存" + (on ? "，自动同步已按新配置运行" : "，自动同步已关闭"));
+  setStatus("设置已保存" + ((on || uOn) ? "，自动同步已按新配置运行" : "，自动同步已关闭"));
 }
 function resetAllCfg() {
   for (const id in CFG_KEYS) localStorage.removeItem(CFG_KEYS[id]);
   localStorage.removeItem(AUTO_ON_KEY);
+  localStorage.removeItem(UNCOND_ON_KEY);
   location.reload();
 }
 function renderKXLog() {
@@ -463,11 +492,12 @@ function refreshVersion() {
 
 function updateSyncStatusLabel() {
   const label = document.getElementById("syncStatusLabel");
-  label.textContent = "同步状态（自动同步: " + (autoTimer ? "已开启" : "已关闭") + "）";
+  label.textContent = "同步状态（自动同步本地变更: " + (autoOnWanted() ? "已开启" : "已关闭")
+    + "；无条件同步: " + (uncondOnWanted() ? "已开启" : "已关闭") + "）";
   const btn = document.getElementById("autoSyncBtn");
   if (btn) {
-    if (autoTimer) { btn.textContent = "⏹️ 自动同步（开启）"; btn.className = "btn-stop"; }
-    else { btn.textContent = "▶️ 自动同步（关闭）"; btn.className = "btn-auto"; }
+    if (autoOnWanted()) { btn.textContent = "⏹️ 自动同步本地变更（开启）"; btn.className = "btn-stop"; }
+    else { btn.textContent = "▶️ 自动同步本地变更（关闭）"; btn.className = "btn-auto"; }
   }
 }
 
@@ -1042,7 +1072,7 @@ function kxResolve(idx, action) {
 function resumeAfterConflicts() {
   conflictPaused = false;
   if (autoTimer) return;            // 已在跑就不重复启动
-  if (autoOnWanted()) startAuto();
+  if (autoOnWanted() || uncondOnWanted()) startAuto();
 }
 
 /* ======================= 核心同步 ======================= */
@@ -1071,7 +1101,7 @@ function saveYonghuID() {
   setStatus("用户ID已保存");
   appendWsLog("✅ 用户ID已保存：" + v);
   doSyncKX(false);          // 换账号后主动同步一条
-  if (autoOnWanted()) startAuto();
+  if (autoOnWanted() || uncondOnWanted()) startAuto();
 }
 
 let lastVersionCheck = { local: 0, cloud: 0, time: Date.now() };
@@ -1088,6 +1118,7 @@ function startAuto() {
   stopAuto();
   const noDiffSec = cfgNum("syncNoDiff", 60);
   const stepLimit = cfgNum("stepLimit", 5);
+  const uncondSec = cfgNum("uncondSec", 300);
   const offMin = cfgNum("autoOffMin", 120);
   const offMs = offMin * 60000;
   autoIntervalMs = noDiffSec * 1000;
@@ -1109,25 +1140,40 @@ function startAuto() {
 
     if (syncInFlight) return;
 
-    const steps = totalSteps();
-    if (steps <= 0) return;
-    lastVersionCheck.time = Date.now();
-
     const now = Date.now();
-    // 步长够了立即同步（10 秒内不重复触发，防失败重刷）；否则看定时：距上次同步/尝试超过定时秒数
-    const dueByStep = steps >= stepLimit && (now - lastAttempt >= 10000);
-    const dueByTime = (now - Math.max(lastSyncTs(), lastAttempt)) >= autoIntervalMs;
-    if (dueByStep || dueByTime) {
-      lastAttempt = now;
-      appendWsLog(dueByStep
-        ? ("📶 累计步数 " + steps + " 步达到阈值 " + stepLimit + "，触发同步")
-        : ("⏱️ 有本地修改且距上次同步超过 " + noDiffSec + " 秒，触发同步"));
-      doSync("", true);
+    let fired = false;
+
+    // 一、自动同步本地变更：有改动才同步，受定时秒数与步长阈值控制
+    if (autoOnWanted()) {
+      const steps = totalSteps();
+      if (steps > 0) {
+        lastVersionCheck.time = now;
+        const dueByStep = steps >= stepLimit && (now - lastAttempt >= 10000);
+        const dueByTime = (now - Math.max(lastSyncTs(), lastAttempt)) >= autoIntervalMs;
+        if (dueByStep || dueByTime) {
+          lastAttempt = now;
+          fired = true;
+          appendWsLog(dueByStep
+            ? ("📶 累计步数 " + steps + " 步达到阈值 " + stepLimit + "，触发同步")
+            : ("⏱️ 有本地修改且距上次同步超过 " + noDiffSec + " 秒，触发同步"));
+          doSync("", true);
+        }
+      }
+    }
+
+    // 二、无条件同步：不管有没有改动，距上次同步满设定秒数就与云端核对一次
+    if (!fired && uncondOnWanted() && (now - lastAttempt >= 10000)) {
+      if ((now - Math.max(lastSyncTs(), lastAttempt)) >= uncondSec * 1000) {
+        lastAttempt = now;
+        appendWsLog("⏳ 无条件同步：距上次同步满 " + uncondSec + " 秒，与云端核对一次");
+        doSync("", true);
+      }
     }
   };
 
   autoTimer = setInterval(tick, 5000);
-  appendWsLog("🔄 自动同步已启动：定时 " + noDiffSec + " 秒 / 步长阈值 " + stepLimit + " 步");
+  appendWsLog("🔄 自动同步已启动：本地变更 " + (autoOnWanted() ? ("每" + noDiffSec + "秒/步长" + stepLimit) : "关")
+    + "；无条件 " + (uncondOnWanted() ? ("每" + uncondSec + "秒") : "关"));
   setStatus("自动同步已启动");
   updateSyncStatusLabel();
   renderState();
@@ -1143,20 +1189,19 @@ function stopAuto() {
 }
 
 function toggleAutoSync() {
-  if (autoTimer) {
+  if (autoOnWanted()) {
     setAutoOn(false);
-    stopAuto();
-    appendWsLog("🔴 已关闭自动同步");
-    setStatus("自动同步已停止");
+    appendWsLog("🔴 已关闭自动同步本地变更");
+    setStatus("已关闭自动同步本地变更");
   } else {
     if (!checkLoginStatus()) return;
     setAutoOn(true);
     conflictPaused = false; // 手动开启视为用户已了解现状
-    startAuto();
-    appendWsLog("🟢 已开启自动同步");
+    appendWsLog("🟢 已开启自动同步本地变更");
   }
   const c = document.getElementById("autoOn");
-  if (c) c.checked = !!autoTimer;
+  if (c) c.checked = autoOnWanted();
+  refreshAutoTimer();
   updateSyncStatusLabel();
 }
 
@@ -1204,7 +1249,7 @@ window.addEventListener('message', function (e) {
       conflictPaused = false;
       setStatus("就绪");
       doSyncKX(false);            // 登录后主动同步一条：拉取当前页
-      if (autoOnWanted()) startAuto();
+      if (autoOnWanted() || uncondOnWanted()) startAuto();
       try { if (window.parent !== window) window.parent.postMessage({ type: 'loginSyncReady' }, '*'); } catch (err) { }
     } else {
       setStatus("请先登录", "error");
@@ -1233,7 +1278,7 @@ window.onload = function () {
   if (isUserLoggedIn()) {
     setStatus("就绪");
     doSyncKX(false);              // 登录后主动同步一条：拉取当前页
-    if (autoOnWanted()) startAuto();
+    if (autoOnWanted() || uncondOnWanted()) startAuto();
   } else {
     setStatus("请先登录", "error");
     appendWsLog("🔒 未登录，同步功能已暂停");
