@@ -187,6 +187,29 @@ function kxLogAdd(o) {
   try { localStorage.setItem(LOG_KEY, JSON.stringify(arr)); } catch (e) { }
   renderKXLog();
 }
+// 同步参数落盘：改一次就记住，下次打开沿用
+const CFG_KEYS = {
+  syncNoDiff: "ksjsb_cfg_noDiff", syncDiff: "ksjsb_cfg_diff",
+  diffLimit: "ksjsb_cfg_diffLimit", maxRunTime: "ksjsb_cfg_maxRun",
+  heartbeatSec: "ksjsb_cfg_heartbeat", broadcastCount: "ksjsb_cfg_bcastN",
+  broadcastSec: "ksjsb_cfg_bcastSec"
+};
+function loadSyncCfg() {
+  for (const id in CFG_KEYS) {
+    const v = localStorage.getItem(CFG_KEYS[id]);
+    const el = document.getElementById(id);
+    if (v !== null && el) el.value = v;
+  }
+}
+function bindSyncCfg() {
+  for (const id in CFG_KEYS) {
+    const el = document.getElementById(id);
+    if (!el) continue;
+    el.addEventListener("change", function () {
+      localStorage.setItem(CFG_KEYS[id], el.value);
+    });
+  }
+}
 function renderKXLog() {
   const box = document.getElementById("kxLogBox");
   if (!box) return;
@@ -1340,6 +1363,8 @@ window.onload = function () {
   // 页面打开只显示第一页；默认每页10条（上限20）
   if (window.parent !== window) localStorage.setItem(PAGE_KEY, "1");
   if (!localStorage.getItem(SIZE_KEY)) localStorage.setItem(SIZE_KEY, "10");
+  loadSyncCfg();
+  bindSyncCfg();
   document.getElementById("yonghuID").value = getYonghuID();
   if (isUserLoggedIn()) {
     setStatus("就绪");
