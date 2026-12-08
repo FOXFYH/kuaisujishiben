@@ -151,13 +151,35 @@
   </div>
 
   <div id="classPanel" style="display:none;">
+    <style>
+      #classPanel .cls-tabs{display:flex;gap:6px;margin:8px 0}
+      #classPanel .cls-tabs button{flex:1;padding:7px;border:1px solid #ddd;background:#f5f5f5;color:#333;border-radius:8px;font-size:13px}
+      #classPanel .cls-tabs button.active{background:#2196F3;border-color:#2196F3;color:#fff}
+      #classPanel .cls-box{display:none}
+      #classPanel .cls-box.active{display:block}
+      #classPanel textarea{width:100%;height:150px;padding:8px;border-radius:6px;border:1px solid #ddd;font-size:13px;resize:vertical}
+      #classPanel .cls-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:8px 0;max-height:170px;overflow-y:auto;padding:8px;border:1px solid #eee;border-radius:8px}
+      #classPanel .cls-grid label{display:flex;align-items:center;gap:4px;font-size:13px;padding:4px 6px;border:1px solid #eee;border-radius:6px}
+      #classPanel .cls-hint{font-size:12px;color:#666;margin:4px 0}
+    </style>
     <div class="section">
       <label>🏫 班级设置</label>
-      <div class="btn-row" style="margin:6px 0;">
-        <button class="btn-sync" onclick="openClassEditor('people')">自定名单（学生与负责人）</button>
-        <button class="btn-sync" onclick="openClassEditor('status')">自定选项（状态选项）</button>
+      <div class="cls-tabs">
+        <button id="clsTabPeople" class="active" onclick="switchClassTab('people')">学生与负责人</button>
+        <button id="clsTabStatus" onclick="switchClassTab('status')">状态选项</button>
       </div>
-      <div style="font-size:12px;color:#666;margin-top:4px;">这两项修改的是云端同一账号的系统行（学生名单 / 负责人 / 状态选项），改完按同步策略上传，步数与颜色照常统计。</div>
+      <div id="clsPeopleBox" class="cls-box active">
+        <textarea id="clsPeopleText"></textarea>
+        <div class="cls-hint">一行一个学生；在下方勾选负责人（可多选）</div>
+        <div id="clsLeaderGrid" class="cls-grid"></div>
+        <button class="btn-sync" onclick="saveClassPeople()">保存学生与负责人</button>
+      </div>
+      <div id="clsStatusBox" class="cls-box">
+        <textarea id="clsStatusText"></textarea>
+        <div class="cls-hint">格式：一级>二级>三级>四级，一行一条；标题快速新建的下拉框就来自这里</div>
+        <button class="btn-sync" onclick="saveClassStatus()">保存状态选项</button>
+      </div>
+      <div class="cls-hint">在这里直接改、直接保存；按同步策略上传，步数与颜色照常统计。</div>
     </div>
   </div>
 </div>
@@ -169,7 +191,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.10"; // 面板版本；1.10：学生/负责人合并 + 标题快速新建修复
+const JIAOBEN_BANBEN = "1.11"; // 面板版本；1.11：班级设置改为窗口内下级标签，不再弹窗
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -244,19 +266,76 @@ function switchSetTab(name, noSave) {
   cls.style.display = isSys ? "none" : "";
   if (ts) ts.className = isSys ? "active" : "";
   if (tc) tc.className = isSys ? "" : "active";
+  if (!isSys) loadClassEditors();
   if (!noSave) localStorage.setItem("ksjsb_set_tab", isSys ? "sys" : "class");
 }
 function loadSetTab() {
   const saved = localStorage.getItem("ksjsb_set_tab");
   switchSetTab(saved === "class" ? "class" : "sys", true);
 }
-// 班级设置里的两个按钮：交给父页面打开原有的编辑弹窗
-function openClassEditor(which) {
-  try {
-    if (window.parent !== window) {
-      window.parent.postMessage({ type: which === "people" ? "kxOpenPeopleEdit" : "kxOpenStatusEdit" }, "*");
-    }
-  } catch (e) { }
+// 班级设置：下级标签直接在本窗口内编辑，不再另开弹窗
+function switchClassTab(which) {
+  const isStatus = (which === "status");
+  const pb = document.getElementById("clsPeopleBox"), sb = document.getElementById("clsStatusBox");
+  const tp = document.getElementById("clsTabPeople"), ts = document.getElementById("clsTabStatus");
+  if (pb) pb.className = isStatus ? "cls-box" : "cls-box active";
+  if (sb) sb.className = isStatus ? "cls-box active" : "cls-box";
+  if (tp) tp.className = isStatus ? "" : "active";
+  if (ts) ts.className = isStatus ? "active" : "";
+}
+function loadClassEditors() {
+  const ta = document.getElementById("clsPeopleText");
+  if (ta) {
+    ta.value = localStorage.getItem(STORAGE_KEYS.people) || "";
+    ta.oninput = rebuildClassLeaders;
+  }
+  const st = document.getElementById("clsStatusText");
+  if (st) st.value = localStorage.getItem(STORAGE_KEYS.status4) || "";
+  switchClassTab("people");
+  rebuildClassLeaders();
+}
+function rebuildClassLeaders() {
+  const ta = document.getElementById("clsPeopleText");
+  const g = document.getElementById("clsLeaderGrid");
+  if (!ta || !g) return;
+  const keep = {};
+  g.querySelectorAll("input").forEach(cb => { keep[cb.value] = cb.checked; });
+  const starred = {};
+  ta.value.split("\n").forEach(function (line) {
+    const t = line.trim();
+    if (/\*$/.test(t)) starred[t.replace(/\*+$/, "").trim()] = 1;
+  });
+  g.innerHTML = "";
+  ta.value.split("\n").map(x => x.trim().replace(/\*+$/, "")).filter(Boolean).forEach(function (n) {
+    const lab = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox"; cb.value = n;
+    cb.checked = Object.prototype.hasOwnProperty.call(keep, n) ? keep[n] : !!starred[n];
+    lab.appendChild(cb); lab.appendChild(document.createTextNode(n));
+    g.appendChild(lab);
+  });
+}
+function saveClassPeople() {
+  const checked = {};
+  document.querySelectorAll("#clsLeaderGrid input:checked").forEach(cb => { checked[cb.value] = 1; });
+  const lines = document.getElementById("clsPeopleText").value.split("\n")
+    .map(x => x.trim().replace(/\*+$/, "")).filter(Boolean);
+  const val = lines.map(n => checked[n] ? (n + "*") : n).join("\n");
+  localStorage.setItem(STORAGE_KEYS.people, val);
+  localStorage.setItem(STORAGE_KEYS.people + "_mtime", now14());
+  appendWsLog("✅ 已保存学生与负责人：" + lines.length + " 人，负责人 " + Object.keys(checked).length + " 人，等待同步");
+  setStatus("学生与负责人已保存，等待同步", "success");
+  renderState();
+  try { if (window.parent !== window) window.parent.postMessage("refreshFromCloud", "*"); } catch (e) { }
+}
+function saveClassStatus() {
+  const val = document.getElementById("clsStatusText").value;
+  localStorage.setItem(STORAGE_KEYS.status4, val);
+  localStorage.setItem(STORAGE_KEYS.status4 + "_mtime", now14());
+  appendWsLog("✅ 已保存状态选项：" + val.split("\n").filter(Boolean).length + " 条，等待同步");
+  setStatus("状态选项已保存，等待同步", "success");
+  renderState();
+  try { if (window.parent !== window) window.parent.postMessage("refreshFromCloud", "*"); } catch (e) { }
 }
 function loadSyncCfg() {
   for (const id in CFG_KEYS) {
