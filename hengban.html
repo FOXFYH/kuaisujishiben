@@ -206,7 +206,7 @@ button.future{background:#999;color:white}
     <div style="display:flex;align-items:center;gap:12px;">
       <!-- 立即同步按钮 -->
       <button id="syncBtn" style="padding:4px 8px;background:#1890ff;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="doQuickSync()">立即同步</button>
-      <button id="syncCfgBtn" style="padding:4px 8px;background:#6c757d;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="showSyncPanel()">同步设置</button>
+      <button id="syncCfgBtn" style="padding:4px 8px;background:#6c757d;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="showSyncPanel()">设置</button>
       <div id="loginStatus" style="position:relative;">
         <span id="loginText" style="font-size:13px;cursor:pointer;">登录</span>
         <!-- 同步状态显示 -->
@@ -256,9 +256,9 @@ button.future{background:#999;color:white}
   <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
 
   <!-- 同步窗口：打开即加载 tongbu.html -->
-  <div id="syncIframeContainer" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:400px;height:400px;background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,0.2);z-index:9999;display:none;">
+  <div id="syncIframeContainer" style="position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);width:min(780px,94vw);height:min(680px,88vh);background:#fff;border-radius:12px;box-shadow:0 0 20px rgba(0,0,0,0.2);z-index:9999;display:none;">
     <div id="syncHeader" style="height:42px;background:#1890ff;color:#fff;padding:10px 16px;border-radius:12px 12px 0 0;cursor:move;display:flex;justify-content:space-between;align-items:center;">
-      同步服务
+      设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
     <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html"></iframe>
