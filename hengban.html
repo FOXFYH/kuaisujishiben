@@ -98,6 +98,8 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
   overflow:hidden;
   height: 190px;
 }
+.note-card.dirty{background:#fff3e0;border-color:#ffb74d;}
+.note-card.conflict{background:#ffebee;border-color:#e57373;}
 
 .note-header{
   position:relative;
@@ -1242,10 +1244,18 @@ function clearTrash(){if(!confirm('确定清空回收站？'))return;localStorag
 function restoreFromTrash(i){const t=getTrash();const it=t[i];if(!it)return;const r=getRecords();if(r.some(j=>j.id===it.id)){alert('已存在');return;}t.splice(i,1);setTrash(t);r.unshift(it);setRecords(r);renderTrashNotes();renderNotes();renderStarNotes();}
 function deleteFromTrash(i){if(!confirm('确定删除？'))return;const t=getTrash();t.splice(i,1);setTrash(t);renderTrashNotes();}
 
+function kxConflictIds(){
+  try{return JSON.parse(localStorage.getItem('ksjsb_conflict_ids')||'[]')||[];}catch(e){return [];}
+}
 function makeNoteCard(i,isTrash=false){
   const rs=isTrash?getTrash():getRecords();
   const r=rs[i];
   const c=document.createElement('div');c.className='note-card';
+  if(!isTrash){
+    const cf=kxConflictIds();
+    if(r.id && cf.indexOf(String(r.id))>=0)c.className='note-card conflict';
+    else if(r._dirty || Number(r._e)>Number(r._s))c.className='note-card dirty';
+  }
   const h=document.createElement('div');h.className='note-header';
   const star=document.createElement('div');star.className='note-star';star.textContent=r.star?'★':'☆';
   if(!isTrash)star.onclick=()=>toggleStar(i);
