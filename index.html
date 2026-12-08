@@ -1251,9 +1251,9 @@ function setStatusText(t){
 function getStatusTree(){
   const tree={};
   getStatusText().split("\n").map(x=>x.trim()).filter(Boolean).forEach(line=>{
-    const [a,b,c,d]=line.split(">").map(x=>x.trim()).filter(Boolean);
-    if(!a)return;if(!tree[a])tree[a]={};if(!tree[a][b])tree[a][b]={};if(!tree[a][b][c])tree[a][b][c]=[];
-    if(d&&!tree[a][b][c].includes(d))tree[a][b][c].push(d);
+    const parts=line.split(">").map(x=>x.trim()).filter(Boolean);
+    let node=tree;
+    parts.forEach(p=>{if(!node[p]||typeof node[p]!=="object")node[p]={};node=node[p];});
   });
   return tree;
 }
@@ -1315,19 +1315,21 @@ function loadLv1(){
   sel.appendChild(emptyOpt);Object.keys(t).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});loadLv2();
 }
 function loadLv2(){
-  const t=getStatusTree();const v1=document.getElementById("lv1").value;const sel=document.getElementById("lv2");sel.innerHTML="";
+  const t=getStatusTree();const v1=document.getElementById("lv1").value;const node=(v1&&t[v1])||{};const sel=document.getElementById("lv2");sel.innerHTML="";
   const emptyOpt=document.createElement("option");emptyOpt.value="";emptyOpt.textContent="不选择";
-  sel.appendChild(emptyOpt);if(v1&&t[v1])Object.keys(t[v1]).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});loadLv3();
+  sel.appendChild(emptyOpt);Object.keys(node).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});loadLv3();
 }
 function loadLv3(){
-  const t=getStatusTree();const v1=document.getElementById("lv1").value;const v2=document.getElementById("lv2").value;const sel=document.getElementById("lv3");sel.innerHTML="";
+  const t=getStatusTree();const v1=document.getElementById("lv1").value;const v2=document.getElementById("lv2").value;
+  const node=(v1&&v2&&t[v1]&&t[v1][v2])||{};const sel=document.getElementById("lv3");sel.innerHTML="";
   const emptyOpt=document.createElement("option");emptyOpt.value="";emptyOpt.textContent="不选择";
-  sel.appendChild(emptyOpt);if(v1&&v2&&t[v1]&&t[v1][v2])Object.keys(t[v1][v2]).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});loadLv4();
+  sel.appendChild(emptyOpt);Object.keys(node).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});loadLv4();
 }
 function loadLv4(){
-  const t=getStatusTree();const v1=document.getElementById("lv1").value;const v2=document.getElementById("lv2").value;const v3=document.getElementById("lv3").value;const sel=document.getElementById("lv4");sel.innerHTML="";
+  const t=getStatusTree();const v1=document.getElementById("lv1").value;const v2=document.getElementById("lv2").value;const v3=document.getElementById("lv3").value;
+  const node=(v1&&v2&&v3&&t[v1]&&t[v1][v2]&&t[v1][v2][v3])||{};const sel=document.getElementById("lv4");sel.innerHTML="";
   const emptyOpt=document.createElement("option");emptyOpt.value="";emptyOpt.textContent="不选择";
-  sel.appendChild(emptyOpt);if(v1&&v2&&v3&&t[v1]&&t[v1][v2]&&t[v1][v2][v3])t[v1][v2][v3].forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});
+  sel.appendChild(emptyOpt);Object.keys(node).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});
 }
 
 function renderPeople(){
