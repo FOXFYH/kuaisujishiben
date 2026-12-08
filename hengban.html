@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.13</title>
+<title>快速记事横版 v1.14</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -220,7 +220,10 @@ button.future{background:#999;color:white}
 <div class="main-page">
   <!-- 登录状态显示 -->
   <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-    <div class="page-title">快速记事（布局优化版）</div>
+    <div style="display:flex;flex-direction:column;min-width:0;flex:1;">
+      <div class="page-title">快速记事（布局优化版）</div>
+      <div id="kxTopStatus" style="font-size:12px;color:#888;line-height:1.2;min-height:15px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></div>
+    </div>
     <div style="display:flex;align-items:center;gap:12px;">
       <!-- 立即同步按钮 -->
       <button id="syncBtn" style="padding:4px 8px;background:#1890ff;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="doQuickSync()">立即同步</button>
@@ -270,7 +273,7 @@ button.future{background:#999;color:white}
       设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
-    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=118"></iframe>
+    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=119"></iframe>
   </div>
 
   <div class="top-container">
@@ -439,6 +442,12 @@ window.addEventListener('message', function(e) {
     kxShowConflicts(e.data.items || []);   // 同步冲突：主界面直接弹到最前面
   } else if (e.data && e.data.type === 'kxConflictHide') {
     closeKxConflict();
+  } else if (e.data && e.data.type === 'kxStatus') {
+    const el = document.getElementById('kxTopStatus');
+    if (el) {
+      el.textContent = e.data.text || '';
+      el.style.color = e.data.kind === 'error' ? '#c62828' : e.data.kind === 'warn' ? '#8a6d00' : e.data.kind === 'success' ? '#2e7d32' : e.data.kind === 'info' ? '#1565c0' : '#888';
+    }
   }
 });
 
