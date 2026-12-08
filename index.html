@@ -43,8 +43,11 @@ button.gray{background:#777}
 button.red{background:#f44}
 button.star{background:#FFB800;color:#222;font-weight:bold}
 
-.btn-bar{display:flex;gap:4px;margin:8px 0}
+.btn-bar{display:flex;gap:4px;margin:8px 0;align-items:stretch}
 .btn-bar button{flex:1;padding:8px;font-size:14px}
+.btn-bar .gap{flex:1}
+.btn-bar .mini{flex:none;width:38px;padding:4px 0;font-size:15px;line-height:1;background:#e8f1fb;color:#356a9a;border:1px solid #d6e4f3;display:flex;align-items:center;justify-content:center}
+.btn-bar .mini svg{width:14px;height:14px}
 
 .record-card{
   background:#fff;
@@ -372,9 +375,10 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   <div class="btn-bar">
     <button onclick="generate()">生成</button>
     <button class="gray" onclick="clearSelected()">重选</button>
-    <button class="gray" onclick="showAllPage()">全部</button>
-    <button class="star" onclick="showStarPage()">收藏</button>
-    <button class="gray" onclick="showTrashPage()">回收</button>
+    <div class="gap"></div>
+    <button class="mini" onclick="showAllPage()" title="全部">全</button>
+    <button class="mini" onclick="showStarPage()" title="收藏">★</button>
+    <button class="mini" onclick="showTrashPage()" title="回收"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg></button>
   </div>
 
   <div id="recentRecords"></div>
