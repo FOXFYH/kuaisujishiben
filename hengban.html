@@ -1220,8 +1220,10 @@ function generate(){
   if(!txt&&!parts.length){alert('请输入标题或选择状态');return;}
   const title=txt||parts.join(' - ');
   const r=getRecords();
-  r.unshift({id:generateUniqueId(),time:now(),status:title,people:sel.map(n=>({name:n,active:true})),leader:lead,note:'',star:false});
+  const newId=generateUniqueId();
+  r.unshift({id:newId,time:now(),status:title,people:sel.map(n=>({name:n,active:true})),leader:lead,note:'',star:false});
   setRecords(r);
+  kxShowLocalNew(newId);
   document.getElementById('customInput').value='';
   document.getElementById('leaderSelect').selectedIndex=0;
   clearSelected();loadLv1();renderNotes();alert('已生成');
@@ -1396,6 +1398,21 @@ function gotoPage(p){
   try{const f=document.getElementById('syncIframe');if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxGotoPage',page:p,size:pageSize},'*');}catch(e){}
 }
 function setPageSize(n){pageSize=(parseInt(n,10)===20)?20:10;localStorage.setItem('ksjsb_size',String(pageSize));gotoPage(1);}
+// 本机新加的记录立即显示在第1页，不等云端同步回来
+function kxShowLocalNew(id){
+  if(!id)return;
+  localStorage.setItem('ksjsb_page','1');
+  curPage=1;
+  let m={};
+  try{m=JSON.parse(localStorage.getItem('ksjsb_page_ids')||'{}')||{};}catch(e){m={};}
+  let arr=m['1']||[];
+  if(arr.indexOf(id)<0)arr.unshift(id);
+  m['1']=arr;
+  try{localStorage.setItem('ksjsb_page_ids',JSON.stringify(m));}catch(e){}
+  const t=parseInt(localStorage.getItem('ksjsb_total')||'0',10)||0;
+  localStorage.setItem('ksjsb_total',String(t+1));
+}
+
 function renderNotes(){
   const b=document.getElementById('notesContainer');if(!b)return;
   b.innerHTML='';
