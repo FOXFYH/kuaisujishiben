@@ -393,6 +393,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     <div style="display:flex;align-items:center;gap:12px;">
       <!-- 立即同步按钮 -->
       <button id="syncBtn" style="padding:4px 8px;background:#1890ff;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="doSync()">立即同步</button>
+      <button id="syncCfgBtn" style="padding:4px 8px;background:#6c757d;color:#fff;border:none;border-radius:4px;cursor:pointer;font-size:12px;" onclick="showSyncPanel()">同步设置</button>
       <div id="loginStatus" style="position:relative;">
         <span id="loginText" style="font-size:13px;cursor:pointer;">登录</span>
         <!-- 同步状态显示 -->
@@ -806,6 +807,12 @@ function stopSyncDrag() {
 
 function hideSyncIframe() {
   document.getElementById('syncIframeContainer').style.display = 'none';
+}
+
+// 打开同步设置面板（联网/同步参数都在这里调）
+function showSyncPanel(){
+  if(!localStorage.getItem('yonghuID')){showLoginIframe();return;}
+  document.getElementById('syncIframeContainer').style.display='block';
 }
 
 // 同步函数 - 与tongbu.html中的doSync()效果一致
