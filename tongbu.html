@@ -192,7 +192,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.12"; // 面板版本；1.12：备注分两段，逐人小尾巴
+const JIAOBEN_BANBEN = "1.13"; // 面板版本；1.13：冲突面板推送到主界面
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -1107,11 +1107,25 @@ function showKXConflicts(list) {
   close.onclick = closeKXConflicts;
   panel.appendChild(close);
   box.appendChild(panel);
+  // 同步推给主界面，设置为隐藏时也能在主界面及时弹出冲突面板
+  try {
+    if (window.parent !== window) {
+      window.parent.postMessage({
+        type: "kxConflictShow",
+        items: (kxConflictsNow || []).map(function (c) {
+          return { 系统: !!c.系统, 键: c.键 || "", id: c.id || "", 原因: c.原因 || "" };
+        })
+      }, "*");
+    }
+  } catch (e) { }
 }
 
 function closeKXConflicts() {
   const box = document.getElementById("kxConflictBox");
   if (box) box.style.display = "none";
+  try {
+    if (window.parent !== window) window.parent.postMessage({ type: "kxConflictHide" }, "*");
+  } catch (e) { }
 }
 
 function kxResolve(idx, action) {
@@ -1295,6 +1309,11 @@ function toggleSyncHelp() {
 /* ======================= 与父页面通信 ======================= */
 
 window.addEventListener('message', function (e) {
+  // 主界面的冲突面板点了处置按钮
+  if (e.data && e.data.type === 'kxResolve') {
+    kxResolve(parseInt(e.data.idx, 10) || 0, e.data.action);
+    return;
+  }
   // 父页面有人工操作：续期在线状态，下线过就恢复
   if (e.data && e.data.type === 'kxActive') {
     markUserActive();
