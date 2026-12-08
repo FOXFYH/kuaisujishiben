@@ -648,6 +648,15 @@ function incLocalVersion() {
   // 只有登录用户才自增（未登录时本地只是草稿，不参与云端同步）
   if(!localStorage.getItem('yonghuID'))return;
   localStorage.setItem(BENDIBANBEN_KEY, String(safeInt(localStorage.getItem(BENDIBANBEN_KEY)) + 1));
+  notifyKxCheck();
+}
+
+// 本地已放行修改，立刻让同步面板做一次轻量核对（只带ID和起点号）
+function notifyKxCheck(){
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxCheck'},'*');
+  }catch(e){}
 }
 
 function generateUniqueId(){
@@ -1443,6 +1452,7 @@ function copyRecord(rec){
 }
 
 function openEditPeopleModal(index){
+  notifyKxCheck(); // 开始编辑前，先核对当前页与云端是否一致
   currentEditIndex=index;
   const records=getRecords();const target=records[index];
   currentRecordPeopleMap={};
@@ -1497,6 +1507,7 @@ function saveEditedPeople(){
 }
 
 function openNoteModal(index){
+  notifyKxCheck(); // 开始编辑前，先核对当前页与云端是否一致
   currentNoteIndex=index;
   const records=getRecords();
   document.getElementById("noteInput").value=records[index].note||"";
