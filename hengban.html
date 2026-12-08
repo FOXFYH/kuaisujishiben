@@ -196,22 +196,6 @@ button.future{background:#999;color:white}
 #editPeopleGrid .item:hover{background:#f5f5f5;}
 #editPeopleGrid .item.active{background:#4CAF50;color:#fff;border-color:#4CAF50;}
 #noteModal{z-index:9997;}
-#passwordModal{z-index:10000;}
-.password-box{background:#fff;padding:24px;border-radius:12px;width:320px;text-align:center;}
-.password-box input{margin:12px 0;text-align:center;font-size:16px;letter-spacing:4px;}
-
-#adminIframeContainer{
-  position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);
-  width:960px;height:660px;background:#fff;border-radius:16px;box-shadow:0 0 24px rgba(0,0,0,0.2);
-  z-index:9999;display:none;
-}
-#iframeHeader{
-  height:42px;background:#9C27B0;color:#fff;padding:10px 16px;
-  border-radius:16px 16px 0 0;cursor:move;
-  display:flex;justify-content:space-between;align-items:center;
-}
-#closeIframeBtn{background:#fff;color:#9C27B0;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;}
-#adminIframe{width:100%;height:calc(100% - 42px);border:none;}
 </style>
 
 <body>
@@ -308,7 +292,7 @@ button.future{background:#999;color:white}
       <button onclick="openPeopleEdit()">自定名单</button>
       <button class="star" onclick="showStarPage()">收藏</button>
       <button class="gray" onclick="showTrashPage()">回收站</button>
-      <button class="gray" onclick="openPasswordModal()">后台</button>
+      <div></div>
       <div></div>
       <div></div>
       <div></div>
@@ -412,25 +396,6 @@ button.future{background:#999;color:white}
   </div>
 </div>
 
-<div id="passwordModal" class="modal">
-  <div class="password-box">
-    <div style="font-weight:bold;margin-bottom:12px;">请输入后台密码</div>
-    <input type="password" id="adminPassword" placeholder="??????">
-    <div style="display:flex;gap:10px;margin-top:12px;">
-      <button class="gray" onclick="closePasswordModal()">取消</button>
-      <button onclick="checkAdminPassword()">确定</button>
-    </div>
-  </div>
-</div>
-
-<div id="adminIframeContainer">
-  <div id="iframeHeader">
-    后台面板
-    <button id="closeIframeBtn" onclick="hideAdminIframe()">关闭</button>
-  </div>
-  <iframe id="adminIframe" src="houtai.html"></iframe>
-</div>
-
 <script>
 
 // 接收同步通知
@@ -447,9 +412,6 @@ window.addEventListener('message', function(e) {
   } else if (e.data && e.data.type === 'kjsbConflict') {
     // 同步面板（隐藏 iframe 内）报告冲突 → 在顶层弹出人工处置对话框
     showTopConflict(e.data);
-  } else if (e.data && e.data.type === 'OPEN_SYNC_PANEL') {
-    // 后台（houtai.html）请求打开同步面板 —— 顺便把那个孤儿函数接上线
-    showSyncIframe();
   }
 });
 
@@ -562,37 +524,6 @@ function closeEditPeopleModal(){hideAllModals();currentEditIndex=-1;currentRecor
 function closeNoteModal(){hideAllModals();currentNoteIndex=-1}
 function closePeopleModal(){hideAllModals()}
 function closeStatusModal(){hideAllModals()}
-function closePasswordModal(){hideAllModals()}
-
-// ====================== 原有后台拖动 ======================
-let isDragging = false;
-let dragStartX,dragStartY,iframeX,iframeY;
-document.getElementById('iframeHeader').addEventListener('mousedown',startDrag);
-document.addEventListener('mousemove',drag);
-document.addEventListener('mouseup',stopDrag);
-
-function startDrag(e){
-  isDragging = true;
-  const c = document.getElementById('adminIframeContainer');
-  dragStartX = e.clientX; dragStartY = e.clientY;
-  // 直接使用offsetLeft和offsetTop，避免style.left为NaN时的问题
-  iframeX = c.offsetLeft;
-  iframeY = c.offsetTop;
-  document.body.style.userSelect = 'none';
-}
-function drag(e){
-  if(!isDragging) return;
-  const c = document.getElementById('adminIframeContainer');
-  const dx = e.clientX - dragStartX;
-  const dy = e.clientY - dragStartY;
-  c.style.left = iframeX+dx+'px';
-  c.style.top = iframeY+dy+'px';
-  // 移除transform设置，避免跳动
-}
-function stopDrag(){
-  isDragging = false;
-  document.body.style.userSelect = 'auto';
-}
 
 // ====================== 同步窗口拖动 ======================
 document.getElementById('syncHeader').addEventListener('mousedown', startSyncDrag);
@@ -650,38 +581,6 @@ function doLoginDrag(e) {
 function stopLoginDrag() {
   isLoginDragging = false;
   document.body.style.userSelect = 'auto';
-}
-
-function showAdminIframe(){document.getElementById('adminIframeContainer').style.display='block'}
-function hideAdminIframe(){document.getElementById('adminIframeContainer').style.display='none';location.reload();}
-function openPasswordModal(){showModal('passwordModal');document.getElementById('adminPassword').value='';}
-function checkAdminPassword(){
-  const pwd=document.getElementById('adminPassword').value.trim();
-  if(pwd==='666666'||pwd==='6666'){hideAllModals();showAdminIframe();}
-  else if(pwd==='8888'){hideAllModals();doSecretLogin();}
-  else{alert('密码错误');}
-}
-
-async function doSecretLogin(){
-  const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
-  const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/504393979179/script/V2-jCry7lblkwsPtTSmtjlWY/sync_task";
-  const u = "15710633282";
-  const p = prompt("请输入登录密码") || "";
-  try {
-    const body = { webhookUrl: WEBHOOK_URL, message: { Context: { argv: { "登录行为":"登录","用户名":u,"密码":p } } } };
-    const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-    const txt = await res.text();
-    const d = JSON.parse(txt).data?.result || JSON.parse(txt);
-    if (d.TZbianhao===501) {
-      localStorage.setItem('yonghuID', u);
-      updateLoginStatus();
-      alert('登录成功');
-    } else {
-      alert('登录失败：' + (d.tongzhi || '未知错误'));
-    }
-  } catch(e) {
-    alert('登录异常：' + e);
-  }
 }
 
 // ====================== 同步窗口 ======================
