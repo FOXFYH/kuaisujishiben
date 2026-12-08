@@ -65,7 +65,6 @@
       <div class="tag">待上传: <b id="stDirty">0</b></div>
       <div class="tag">累计步数: <b id="stSteps">0</b></div>
       <div class="tag">上次同步: <b id="stLast">无</b></div>
-      <div class="tag">WebSocket: <b id="stWs">已停用</b></div>
     </div>
   </div>
 
@@ -77,8 +76,6 @@
   <div class="version-row">
     <div class="tag">云端脚本: <span id="v_script">…</span></div>
     <div class="tag">面板版本: <span id="v_panel">…</span></div>
-    <div class="tag">本地版本: <span id="v_local">0</span></div>
-    <div class="tag">所知云端: <span id="v_cloud">0</span></div>
     <div class="tag">LSID: <span id="v_lsid">0</span></div>
     <div class="tag">用户ID: <span id="v_yonghu">未设置</span></div>
   </div>
@@ -89,19 +86,6 @@
       <input type="text" id="yonghuID" placeholder="输入用户ID" style="flex:1;">
       <button class="btn-sync" onclick="saveYonghuID()">确认写入</button>
     </div>
-  </div>
-
-  <div class="section">
-    <label>⚙️ WebSocket 配置</label>
-    <div class="config-row">
-      <label>心跳间隔(秒):</label>
-      <input type="number" id="heartbeatSec" value="60" min="10">
-      <label>广播次数:</label>
-      <input type="number" id="broadcastCount" value="3" min="1">
-      <label>广播间隔(秒):</label>
-      <input type="number" id="broadcastSec" value="10" min="1">
-    </div>
-    <div style="font-size:12px;color:#8d6e00;margin-top:4px;">当前记录级同步走 HTTP 一问一答，WebSocket 通道停用；以上参数保存备用。</div>
   </div>
 
   <div class="section">
@@ -196,9 +180,7 @@ function kxLogAdd(o) {
 // 同步参数落盘：改一次就记住，下次打开沿用
 const CFG_KEYS = {
   syncNoDiff: "ksjsb_cfg_noDiff", stepLimit: "ksjsb_cfg_step",
-  maxRunTime: "ksjsb_cfg_maxRun",
-  heartbeatSec: "ksjsb_cfg_heartbeat", broadcastCount: "ksjsb_cfg_bcastN",
-  broadcastSec: "ksjsb_cfg_bcastSec"
+  maxRunTime: "ksjsb_cfg_maxRun"
 };
 const AUTO_ON_KEY = "ksjsb_auto_on";
 function autoOnWanted() {
@@ -346,7 +328,6 @@ function renderState() {
   let last = null;
   try { last = JSON.parse(localStorage.getItem("ksjsb_last_sync") || "null"); } catch (e) { last = null; }
   el("stLast").textContent = last ? (last.t + " · " + last.耗时 + "ms · 码" + last.码) : "无";
-  el("stWs").textContent = "已停用（HTTP同步）";
 }
 function saveAllCfg() {
   for (const id in CFG_KEYS) {
@@ -415,8 +396,6 @@ function refreshVersion() {
   document.getElementById("v_script").innerText = JIAOBEN_BANBEN + "（待同步回包确认）";
   const vp = document.getElementById("v_panel");
   if (vp) vp.innerText = JIAOBEN_BANBEN;
-  document.getElementById("v_local").innerText = getLocalVer();
-  document.getElementById("v_cloud").innerText = getBediyunbanben();
   document.getElementById("v_lsid").innerText = getLSID();
   document.getElementById("v_yonghu").innerText = getYonghuID() || "未设置";
 }
