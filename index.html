@@ -238,24 +238,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   z-index:9997;
 }
 
-#passwordModal {
-  background: rgba(0,0,0,0.6);
-  z-index: 10000;
-}
-.password-box {
-  background: #fff;
-  padding:20px;
-  border-radius:12px;
-  width:280px;
-  text-align:center;
-}
-.password-box input {
-  margin:10px 0;
-  text-align:center;
-  font-size:16px;
-  letter-spacing:4px;
-}
-
 /* ========== 同步窗口 ========== */
 #syncIframeContainer {
   position:fixed;
@@ -293,48 +275,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   width:auto;
 }
 #syncIframe {
-  width:100%;
-  height:calc(100% - 36px);
-  border:none;
-}
-
-/* 原有后台窗口 */
-#adminIframeContainer {
-  position:fixed;
-  top:50%;
-  left:50%;
-  transform:translate(-50%,-50%);
-  width:400px;
-  height:400px;
-  background:#fff;
-  border-radius:12px;
-  box-shadow:0 0 20px rgba(0,0,0,0.2);
-  z-index:9999;
-  display:none;
-}
-#iframeHeader {
-  height:36px;
-  background:#9C27B0;
-  color:#fff;
-  padding:8px 12px;
-  border-radius:12px 12px 0 0;
-  cursor:move;
-  font-weight:bold;
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-}
-#closeIframeBtn {
-  background:#fff;
-  color:#9C27B0;
-  border:none;
-  border-radius:4px;
-  padding:2px 8px;
-  font-size:12px;
-  cursor:pointer;
-  width:auto;
-}
-#adminIframe {
   width:100%;
   height:calc(100% - 36px);
   border:none;
@@ -461,7 +401,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
       <option value="10">每页10条</option>
       <option value="20">每页20条</option>
     </select>
-    <button class="gray" style="flex:1;" onclick="openPasswordModal()">打开后台</button>
   </div>
   <div style="display:flex;gap:4px;margin-top:6px;">
     <a href="hengban.html" target="_self" style="flex:1;text-decoration:none;">
@@ -558,17 +497,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   </div>
 </div>
 
-<div id="passwordModal" class="modal">
-  <div class="password-box">
-    <div style="font-weight:bold;margin-bottom:8px;">请输入后台密码</div>
-    <input type="password" id="adminPassword" placeholder="??????" autocomplete="off" autocomplete="new-password">
-    <div style="display:flex;gap:8px;">
-      <button class="gray" style="flex:1;" onclick="closePasswordModal()">取消</button>
-      <button style="flex:1;" onclick="checkAdminPassword()">确定</button>
-    </div>
-  </div>
-</div>
-
 <!-- 顶层冲突处置对话框：同步 iframe 藏在后台时，弹窗在这里显示 -->
 <div id="topConflictModal" style="position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:center;justify-content:center;z-index:99999;">
   <div style="background:#fff;border-radius:12px;padding:18px;max-width:520px;width:90%;box-shadow:0 8px 30px rgba(0,0,0,.25);font-family:inherit;">
@@ -579,15 +507,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 </div>
 
 <!-- 版本徽章：让使用者随时能看到当前网页版本 -->
-
-<!-- 原有后台 -->
-<div id="adminIframeContainer">
-  <div id="iframeHeader">
-    后台面板
-    <button id="closeIframeBtn" onclick="hideAdminIframe()">关闭</button>
-  </div>
-  <iframe id="adminIframe" src="houtai.html"></iframe>
-</div>
 
 <!-- 同步窗口：持续可见，伴随主页开启 -->
 <div id="syncIframeContainer" style="display: none;">
@@ -646,10 +565,6 @@ window.addEventListener('message', function(e) {
   } else if (e.data.type === 'kjsbConflict') {
     // 同步面板（隐藏 iframe 内）报告冲突 → 在顶层弹出人工处置对话框
     showTopConflict(e.data);
-  } else if (e.data.type === 'OPEN_SYNC_PANEL') {
-    // 后台（houtai.html）请求打开同步面板
-    const c = document.getElementById('syncIframeContainer');
-    if (c) { c.style.display = 'block'; }
   }
 });
 
@@ -749,11 +664,6 @@ function hideAllModals(){
   document.querySelectorAll('.modal').forEach(m=>{
     m.style.display = "none";
   });
-  // 清空密码输入框，确保密码不会残留
-  const passwordInput = document.getElementById("adminPassword");
-  if (passwordInput) {
-    passwordInput.value = "";
-  }
   isEditing = false;
 }
 
@@ -770,9 +680,6 @@ function closeNoteModal(){
 }
 function closePeopleModal(){ hideAllModals() }
 function closeStatusModal(){ hideAllModals() }
-function closePasswordModal(){
-  hideAllModals()
-}
 
 // ====================== 同步窗口拖动 ======================
 let isSyncDragging = false;
@@ -1263,83 +1170,6 @@ function notifySyncIframe() {
     }
   } catch (e) {
     console.error('通知同步iframe失败:', e);
-  }
-}
-
-// ====================== 原有后台拖动 ======================
-let isDragging = false;
-let dragStartX,dragStartY,iframeX,iframeY;
-document.getElementById('iframeHeader').addEventListener('mousedown',startDrag);
-document.addEventListener('mousemove',drag);
-document.addEventListener('mouseup',stopDrag);
-
-function startDrag(e){
-  isDragging = true;
-  const c = document.getElementById('adminIframeContainer');
-  dragStartX = e.clientX; dragStartY = e.clientY;
-  // 直接使用offsetLeft和offsetTop，避免style.left为NaN时的问题
-  iframeX = c.offsetLeft;
-  iframeY = c.offsetTop;
-  document.body.style.userSelect = 'none';
-}
-function drag(e){
-  if(!isDragging) return;
-  const c = document.getElementById('adminIframeContainer');
-  const dx = e.clientX - dragStartX;
-  const dy = e.clientY - dragStartY;
-  c.style.left = iframeX+dx+'px';
-  c.style.top = iframeY+dy+'px';
-  // 移除transform设置，避免跳动
-}
-function stopDrag(){
-  isDragging = false;
-  document.body.style.userSelect = 'auto';
-}
-
-function showAdminIframe(){document.getElementById('adminIframeContainer').style.display='block'}
-function hideAdminIframe(){
-  document.getElementById('adminIframeContainer').style.display='none';
-}
-
-function openPasswordModal(){
-  showModal('passwordModal');
-  document.getElementById("adminPassword").value = "";
-}
-function checkAdminPassword(){
-  const passwordInput = document.getElementById("adminPassword");
-  const pwd = passwordInput.value.trim();
-  
-  if(pwd==="666666"||pwd==="6666"){
-    hideAllModals();
-    showAdminIframe();
-  }else if(pwd==="8888"){
-    hideAllModals();
-    doSecretLogin();
-  }else{
-    alert("密码错误");
-  }
-}
-
-async function doSecretLogin(){
-  const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
-  const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/504393979179/script/V2-jCry7lblkwsPtTSmtjlWY/sync_task";
-  const u = "15710633282";
-  const p = prompt("请输入登录密码") || "";
-  try {
-    const body = { webhookUrl: WEBHOOK_URL, message: { Context: { argv: { "登录行为":"登录","用户名":u,"密码":p } } } };
-    const res = await fetch(API_URL, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body) });
-    const txt = await res.text();
-    const d = JSON.parse(txt).data?.result || JSON.parse(txt);
-    if (d.TZbianhao===501) {
-      localStorage.setItem('yonghuID', u);
-      updateLoginStatus();
-      notifySyncIframe();
-      alert('登录成功');
-    } else {
-      alert('登录失败：' + (d.tongzhi || '未知错误'));
-    }
-  } catch(e) {
-    alert('登录异常：' + e);
   }
 }
 
