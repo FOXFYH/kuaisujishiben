@@ -76,6 +76,15 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   justify-content:space-between;
 }
 
+.record-card.dirty{
+  background:#fff3e0;
+  border-color:#ffb74d;
+}
+.record-card.conflict{
+  background:#ffebee;
+  border-color:#e57373;
+}
+
 .record-header{
   position:relative;
   display:flex;
@@ -1610,9 +1619,16 @@ function deleteFromTrash(idx){
   partialRefreshRecords();
 }
 
+function kxConflictIds(){
+  try{return JSON.parse(localStorage.getItem('ksjsb_conflict_ids')||'[]')||[];}catch(e){return [];}
+}
+
 function makeRecordItem(realIndex){
   const records=getRecords();const rec=records[realIndex];
   const card=document.createElement("div");card.className="record-card";
+  const cf=kxConflictIds();
+  if(rec.id && cf.indexOf(String(rec.id))>=0)card.className="record-card conflict";
+  else if(rec._dirty || Number(rec._e)>Number(rec._s))card.className="record-card dirty";
 
   const header=document.createElement("div");header.className="record-header";
 
