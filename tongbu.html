@@ -522,7 +522,7 @@ async function doSyncKX(isAuto, isRetry) {
     if (!r.updatedAt) { r.updatedAt = stamp; needSave = true; }
     if (!r._s) { r._s = 1; needSave = true; }
     if (!r._e) { r._e = r._s; needSave = true; }
-    const dirty = !!r._dirty || !!r.deleted || Number(r._s) !== Number(r._e);
+    const dirty = !!r._dirty || Number(r._s) !== Number(r._e);
     if (!dirty) continue;
     if (r.deleted) tombs.push(r); else active.push(r);
   }
