@@ -293,10 +293,10 @@ button.future{background:#999;color:white}
   </div>
 
   <div class="notes-container" id="notesContainer"></div>
-  <div style="display:flex;gap:6px;margin:8px 0;align-items:center;width:105%;">
-    <button class="gray" style="flex:1;padding:8px;" onclick="gotoPage(curPage-1)">上一页</button>
-    <div id="pagerInfo" style="flex:2;text-align:center;font-size:13px;color:#666;">第 1/1 页 · 共 0 条</div>
-    <button class="gray" style="flex:1;padding:8px;" onclick="gotoPage(curPage+1)">下一页</button>
+  <div style="display:flex;gap:10px;margin:8px 0;align-items:center;justify-content:center;width:105%;">
+    <button class="gray" style="flex:none;padding:6px 14px;font-size:14px;" onclick="gotoPage(curPage-1)">◀</button>
+    <div id="pagerInfo" style="text-align:center;font-size:13px;color:#666;">第 1/1 页 · 共 0 条</div>
+    <button class="gray" style="flex:none;padding:6px 14px;font-size:14px;" onclick="gotoPage(curPage+1)">▶</button>
     <select id="pageSizeSel" onchange="setPageSize(this.value)" style="width:110px;padding:6px;font-size:13px;border-radius:6px;border:1px solid #ccc;">
       <option value="10">每页10条</option>
       <option value="20">每页20条</option>
@@ -1283,19 +1283,21 @@ function makeNoteCard(i,isTrash=false){
   c.appendChild(p);
   if(r.note){const n=document.createElement('div');n.className='note-note';n.textContent=r.note;c.appendChild(n);}
   const foot=document.createElement('div');foot.className='note-foot';
-  const b=document.createElement('div');b.className='note-btns';
+  const time=document.createElement('div');time.className='note-time';time.textContent=r.time;
+  foot.appendChild(time);
   if(isTrash){
+    const b=document.createElement('div');b.className='note-btns';
     const res=document.createElement('button');res.className='red';res.textContent='撤回';res.onclick=()=>restoreFromTrash(i);
     const del=document.createElement('button');del.className='red';del.textContent='删除';del.onclick=()=>deleteFromTrash(i);
     b.append(res,del);
+    foot.appendChild(b);
   }else{
-    const e=document.createElement('button');e.className='gray';e.textContent='编辑';e.onclick=()=>openEditPeopleModal(i);
     const n=document.createElement('button');n.className='gray';n.textContent='备注';n.onclick=()=>openNoteModal(i);
-    b.append(e,n);
+    n.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
+    const e=document.createElement('button');e.className='gray';e.textContent='编辑';e.onclick=()=>openEditPeopleModal(i);
+    e.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
+    foot.append(n,e);
   }
-  foot.appendChild(b);
-  const time=document.createElement('div');time.className='note-time';time.textContent=r.time;
-  foot.appendChild(time);
   c.appendChild(foot);
   return c;
 }
