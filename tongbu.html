@@ -46,11 +46,19 @@
     .config-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:6px 0}
     .config-row label{margin:0;font-size:12px}
     .config-row input{width:60px;font-size:12px}
+    .set-tabs{display:flex;gap:6px;margin-bottom:10px}
+    .set-tabs button{flex:1;padding:8px;border:1px solid #ddd;background:#f5f5f5;color:#333;border-radius:8px;font-size:14px;cursor:pointer}
+    .set-tabs button.active{background:#2196F3;border-color:#2196F3;color:#fff}
   </style>
 </head>
 <body>
 
 <div class="card">
+  <div class="set-tabs">
+    <button id="tabSys" class="active" onclick="switchSetTab('sys')">系统设置</button>
+    <button id="tabClass" onclick="switchSetTab('class')">班级设置</button>
+  </div>
+  <div id="sysPanel">
   <div class="section">
     <label id="syncStatusLabel">同步状态（自动同步: 关闭）</label>
     <div id="statusText" class="status status-info">等待操作</div>
@@ -96,8 +104,8 @@
       <input type="number" id="syncNoDiff" value="60" min="10">
       <label>步长阈值(步):</label>
       <input type="number" id="stepLimit" value="5" min="1">
-      <label>最长运行(小时):</label>
-      <input type="number" id="maxRunTime" value="4" min="1" max="24">
+      <label>无操作下线(分钟):</label>
+      <input type="number" id="autoOffMin" value="120" min="5" max="1440">
     </div>
     <div style="font-size:12px;color:#666;margin-top:4px;">有本地修改（终点号≠起点号）且距上次同步超过定时秒数 → 同步；累计步数（所有记录与系统行各自步数之和）达到阈值 → 立即同步，不看时间。</div>
     <div class="record-legend">
@@ -134,6 +142,18 @@
   <div class="section">
     <label>🧾 运行日志</label>
     <div id="wsLog" class="log-box">暂无运行日志</div>
+  </div>
+  </div>
+
+  <div id="classPanel" style="display:none;">
+    <div class="section">
+      <label>🏫 班级设置</label>
+      <div class="btn-row" style="margin:6px 0;">
+        <button class="btn-sync" onclick="openClassEditor('people')">自定名单（学生与负责人）</button>
+        <button class="btn-sync" onclick="openClassEditor('status')">自定选项（状态选项）</button>
+      </div>
+      <div style="font-size:12px;color:#666;margin-top:4px;">这两项修改的是云端同一账号的系统行（学生名单 / 负责人 / 状态选项），改完按同步策略上传，步数与颜色照常统计。</div>
+    </div>
   </div>
 </div>
 
@@ -180,14 +200,53 @@ function kxLogAdd(o) {
 // 同步参数落盘：改一次就记住，下次打开沿用
 const CFG_KEYS = {
   syncNoDiff: "ksjsb_cfg_noDiff", stepLimit: "ksjsb_cfg_step",
-  maxRunTime: "ksjsb_cfg_maxRun"
+  autoOffMin: "ksjsb_cfg_offMin"
 };
 const AUTO_ON_KEY = "ksjsb_auto_on";
+const ACTIVE_KEY = "ksjsb_last_active_ts";
+const OFFLINE_KEY = "ksjsb_offline";
 function autoOnWanted() {
   const v = localStorage.getItem(AUTO_ON_KEY);
   return v === null ? true : v !== "0";
 }
 function setAutoOn(on) { localStorage.setItem(AUTO_ON_KEY, on ? "1" : "0"); }
+function getLastActiveTs() {
+  const t = Number(localStorage.getItem(ACTIVE_KEY) || 0);
+  return t > 0 ? t : 0;
+}
+function markUserActive() {
+  localStorage.setItem(ACTIVE_KEY, String(Date.now()));
+  if (localStorage.getItem(OFFLINE_KEY) === "1") {
+    localStorage.removeItem(OFFLINE_KEY);
+    appendWsLog("🟢 检测到人工操作，恢复在线");
+    setStatus("已恢复在线");
+    if (autoOnWanted() && !autoTimer) startAuto();
+  }
+}
+// 设置分页：系统设置 / 班级设置，记住上次打开的分页
+function switchSetTab(name, noSave) {
+  const sys = document.getElementById("sysPanel"), cls = document.getElementById("classPanel");
+  const ts = document.getElementById("tabSys"), tc = document.getElementById("tabClass");
+  if (!sys || !cls) return;
+  const isSys = (name !== "class");
+  sys.style.display = isSys ? "" : "none";
+  cls.style.display = isSys ? "none" : "";
+  if (ts) ts.className = isSys ? "active" : "";
+  if (tc) tc.className = isSys ? "" : "active";
+  if (!noSave) localStorage.setItem("ksjsb_set_tab", isSys ? "sys" : "class");
+}
+function loadSetTab() {
+  const saved = localStorage.getItem("ksjsb_set_tab");
+  switchSetTab(saved === "class" ? "class" : "sys", true);
+}
+// 班级设置里的两个按钮：交给父页面打开原有的编辑弹窗
+function openClassEditor(which) {
+  try {
+    if (window.parent !== window) {
+      window.parent.postMessage({ type: which === "people" ? "kxOpenPeopleEdit" : "kxOpenStatusEdit" }, "*");
+    }
+  } catch (e) { }
+}
 function loadSyncCfg() {
   for (const id in CFG_KEYS) {
     const v = localStorage.getItem(CFG_KEYS[id]);
@@ -1029,25 +1088,30 @@ function startAuto() {
   stopAuto();
   const noDiffSec = cfgNum("syncNoDiff", 60);
   const stepLimit = cfgNum("stepLimit", 5);
-  const maxRunMs = cfgNum("maxRunTime", 4) * 3600 * 1000;
+  const offMin = cfgNum("autoOffMin", 120);
+  const offMs = offMin * 60000;
   autoIntervalMs = noDiffSec * 1000;
   let lastAttempt = 0;
 
   const tick = function () {
     if (!isUserLoggedIn()) { stopAuto(); setStatus("自动同步已暂停（未登录）", "warn"); return; }
     if (conflictPaused) { pauseAutoForConflict(); return; }
+
+    // 连续无人工操作达到设定分钟数 → 自动下线：停同步，连 5 秒检查也一并停掉
+    const lastActive = getLastActiveTs();
+    if (lastActive > 0 && Date.now() - lastActive > offMs) {
+      localStorage.setItem(OFFLINE_KEY, "1");
+      stopAuto();
+      appendWsLog("💤 已自动下线：" + offMin + " 分钟无人工操作，同步与检查已停止");
+      setStatus("已自动下线（" + offMin + " 分钟无操作），点一下页面任意处可恢复", "warn");
+      return;
+    }
+
     if (syncInFlight) return;
 
     const steps = totalSteps();
-    if (steps <= 0) {
-      if (Date.now() - lastVersionCheck.time > maxRunMs) {
-        appendWsLog("⏰ 长时间无本地修改，自动停止同步");
-        stopAuto();
-        setStatus("自动同步已自动停止（长时间无修改）", "warn");
-      }
-      return;
-    }
-    lastVersionCheck.time = Date.now();   // 有本地修改即视为活跃
+    if (steps <= 0) return;
+    lastVersionCheck.time = Date.now();
 
     const now = Date.now();
     // 步长够了立即同步（10 秒内不重复触发，防失败重刷）；否则看定时：距上次同步/尝试超过定时秒数
@@ -1099,6 +1163,17 @@ function toggleAutoSync() {
 /* ======================= 与父页面通信 ======================= */
 
 window.addEventListener('message', function (e) {
+  // 父页面有人工操作：续期在线状态，下线过就恢复
+  if (e.data && e.data.type === 'kxActive') {
+    markUserActive();
+    return;
+  }
+  // 打开收藏夹：顺带做一次全量同步（上传待同步 + 取当前页），节约请求条数
+  if (e.data && e.data.type === 'kxFullSync') {
+    appendWsLog("⭐ 打开收藏夹，顺带全量同步");
+    doSync("", false);
+    return;
+  }
   // 本地刚有修改 / 刚开始编辑：轻量核对当前页
   if (e.data && e.data.type === 'kxCheck') {
     if (checkTimer) clearTimeout(checkTimer);
@@ -1148,6 +1223,10 @@ window.onload = function () {
   if (!localStorage.getItem(SIZE_KEY)) localStorage.setItem(SIZE_KEY, "10");
   loadSyncCfg();
   bindSyncCfg();
+  loadSetTab();
+  markUserActive();                    // 打开设置页算一次人工操作
+  document.addEventListener("click", markUserActive, true);
+  document.addEventListener("keydown", markUserActive, true);
   renderState();
   setInterval(renderState, 3000);
   document.getElementById("yonghuID").value = getYonghuID();
