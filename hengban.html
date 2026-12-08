@@ -273,7 +273,7 @@ button.future{background:#999;color:white}
       <button class="future">待开发</button>
 
       <!-- 第2行 -->
-      <button onclick="openStatusEdit()">自定选项</button>
+      <div></div>
       <select id="lv1" onchange="loadLv2()"></select>
       <select id="lv2" onchange="loadLv3()"></select>
       <select id="lv3" onchange="loadLv4()"></select>
@@ -282,7 +282,7 @@ button.future{background:#999;color:white}
       <button class="gray" onclick="showAllPage()">全部</button>
 
       <!-- 第3行 -->
-      <button onclick="openPeopleEdit()">自定名单</button>
+      <div></div>
       <button class="star" onclick="showStarPage()">收藏</button>
       <button class="gray" onclick="showTrashPage()">回收站</button>
       <div></div>
@@ -402,6 +402,10 @@ window.addEventListener('message', function(e) {
     } else {
       partialRefreshRecords();
     }
+  } else if (e.data && e.data.type === 'kxOpenPeopleEdit') {
+    openPeopleEdit();          // 设置页「班级设置」里点自定名单
+  } else if (e.data && e.data.type === 'kxOpenStatusEdit') {
+    openStatusEdit();          // 设置页「班级设置」里点自定选项
   }
 });
 
@@ -977,6 +981,32 @@ function notifyKxCheck(){
     if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxCheck'},'*');
   }catch(e){}
 }
+// 有人工操作：续期在线状态（3 秒内只报一次），下线后点一下即可恢复
+function markKxActive(){
+  const now=Date.now();
+  const last=Number(localStorage.getItem('ksjsb_active_sent')||0);
+  if(now-last<3000)return;
+  localStorage.setItem('ksjsb_active_sent',String(now));
+  localStorage.setItem('ksjsb_last_active_ts',String(now));
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxActive'},'*');
+  }catch(e){}
+}
+document.addEventListener('click',markKxActive,true);
+document.addEventListener('keydown',markKxActive,true);
+markKxActive();
+// 打开收藏夹：懒加载核对，顺带做一次全量同步（10 秒内只触发一次）
+function requestFavoritesSync(){
+  const now=Date.now();
+  const last=Number(localStorage.getItem('ksjsb_fav_sync_ts')||0);
+  if(now-last<10000)return;
+  localStorage.setItem('ksjsb_fav_sync_ts',String(now));
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxFullSync'},'*');
+  }catch(e){}
+}
 
 function getTrash(){if(!localStorage.getItem('yonghuID'))return[];try{return JSON.parse(localStorage.getItem(getCurrentTrashKey()))||[]}catch{return[]}}
 function setTrash(arr){localStorage.setItem(getCurrentTrashKey(),JSON.stringify((arr||[]).slice(-100)))}
@@ -1199,6 +1229,7 @@ function showStarPage(){
   document.querySelector('.star-page').style.display='block';
   document.querySelector('.trash-page').style.display='none';
   renderStarNotes();
+  requestFavoritesSync();   // 收藏夹懒加载核对：打开时才核对，并顺带全量同步
 }
 function showTrashPage(){
   document.querySelector('.main-page').style.display='none';
