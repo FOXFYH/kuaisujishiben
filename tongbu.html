@@ -27,6 +27,16 @@
     .sw-w{background:#fff}
     .sw-o{background:#fff3e0;border-color:#ffb74d}
     .sw-r{background:#ffebee;border-color:#e57373}
+    .sys-rows{display:flex;flex-direction:column;gap:6px}
+    .sys-row{display:flex;align-items:center;gap:8px;border:1px solid #ddd;border-radius:8px;padding:6px 8px;font-size:12px;background:#fff}
+    .sys-row .nm{font-weight:600;min-width:56px}
+    .sys-row .se{color:#555;white-space:nowrap}
+    .sys-row .pv{flex:1;color:#777;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .sys-row .badge{font-size:11px;padding:1px 6px;border-radius:8px;background:#e9ecef;color:#555;white-space:nowrap}
+    .sys-row.sys-o{background:#fff3e0;border-color:#ffb74d}
+    .sys-row.sys-o .badge{background:#ffe0b2;color:#8a5a00}
+    .sys-row.sys-r{background:#ffebee;border-color:#e57373}
+    .sys-row.sys-r .badge{background:#ffcdd2;color:#b71c1c}
     .log-box{height:160px;background:#f8f9fa;border:1px solid #ddd;border-radius:8px;padding:8px;
       font-size:12px;white-space:pre-wrap;overflow-y:auto;margin-top:6px}
     .status{padding:8px 10px;border-radius:6px;margin:8px 0;font-size:14px}
@@ -78,6 +88,11 @@
       <div class="tag">上次同步: <b id="stLast">无</b></div>
       <div class="tag">WebSocket: <b id="stWs">已停用</b></div>
     </div>
+  </div>
+
+  <div class="section">
+    <label>🧩 云端系统行（共 <b id="sysCount">0</b> 条，与记录同等级监测）</label>
+    <div id="sysRows" class="sys-rows"></div>
   </div>
 
   <div class="version-row">
@@ -298,6 +313,53 @@ function lastSyncTs() {
   const t = Number(localStorage.getItem("ksjsb_last_sync_ts") || 0);
   return t > 0 ? t : 0;
 }
+// 云端系统行：以最近一次同步回包为准，有几条显示几条，各自带起点号/终点号与同步状态
+const SYS_LOCAL_MAP = { people: "cfg_people", leader: "cfg_leader", status4: "cfg_status4" };
+const SYS_NAMES = { people: "学生名单", leader: "负责人", status4: "状态选项", "已清空": "已清空（黑名单）", "已迁移": "已迁移标记" };
+function renderSysRows() {
+  const box = document.getElementById("sysRows");
+  if (!box) return;
+  let snap = {};
+  try { snap = JSON.parse(localStorage.getItem("ksjsb_sys_snapshot") || "{}") || {}; } catch (e) { snap = {}; }
+  let cfSys = [];
+  try { cfSys = JSON.parse(localStorage.getItem("ksjsb_conflict_sys") || "[]") || []; } catch (e) { cfSys = []; }
+  const keys = Object.keys(snap);
+  box.innerHTML = "";
+  const c = document.getElementById("sysCount");
+  if (c) c.textContent = String(keys.length);
+  if (!keys.length) {
+    box.innerHTML = '<div style="font-size:12px;color:#999;">尚未同步，暂无系统行数据</div>';
+    return;
+  }
+  keys.forEach(function (k) {
+    const item = snap[k] || {};
+    let s = Number(item["起点号"]) || 1;
+    let e = Number(item["终点号"]) || s;
+    let val = item["值"];
+    let state = (e > s) ? "dirty" : "clean";
+    const localKey = SYS_LOCAL_MAP[k];
+    if (localKey) {
+      const lv = localStorage.getItem(localKey);
+      if (lv !== null) {
+        val = lv;
+        const last = localStorage.getItem(localKey + "_y");
+        s = Number(localStorage.getItem(localKey + "_s") || s) || s;
+        e = Number(localStorage.getItem(localKey + "_e") || s) || s;
+        if (last === null) { if (lv !== "") e = Math.max(e, s) + 1; }
+        else if (last !== lv) e = Math.max(e, s) + 1;
+        state = (e > s) ? "dirty" : "clean";
+      }
+      if (cfSys.indexOf(k) >= 0) state = "conflict";
+    }
+    const div = document.createElement("div");
+    div.className = "sys-row" + (state === "dirty" ? " sys-o" : state === "conflict" ? " sys-r" : "");
+    const badge = state === "dirty" ? "待同步" : state === "conflict" ? "冲突" : "已同步";
+    div.innerHTML = '<span class="badge">' + badge + '</span><span class="nm">' + (SYS_NAMES[k] || k) +
+      '</span><span class="se">起点号 ' + s + ' / 终点号 ' + e + '</span><span class="pv"></span>';
+    div.querySelector(".pv").textContent = val || "（空）";
+    box.appendChild(div);
+  });
+}
 // 设置页：把当前真实运行状态显示出来
 function renderState() {
   const el = function (id) { return document.getElementById(id); };
@@ -319,6 +381,7 @@ function renderState() {
   } catch (e) { }
   el("stDirty").textContent = String(dirty);
   const st = el("stSteps"); if (st) st.textContent = String(totalSteps());
+  renderSysRows();
   let last = null;
   try { last = JSON.parse(localStorage.getItem("ksjsb_last_sync") || "null"); } catch (e) { last = null; }
   el("stLast").textContent = last ? (last.t + " · " + last.耗时 + "ms · 码" + last.码) : "无";
@@ -749,7 +812,10 @@ function applyKX(r) {
 
   // 红色标记以本次回包为准：既没有新冲突、也没有未处置的，就清掉
   if (!(conflicts.length) && !kxConflictsNow.length) {
-    try { localStorage.setItem("ksjsb_conflict_ids", "[]"); } catch (e) { }
+    try {
+      localStorage.setItem("ksjsb_conflict_ids", "[]");
+      localStorage.setItem("ksjsb_conflict_sys", "[]");
+    } catch (e) { }
   }
 
   // 分页状态：记下本页 ID 顺序与总数，主界面按页取
@@ -764,6 +830,8 @@ function applyKX(r) {
   }
 
   if (r["系统"]) {
+    // 云端系统行全量快照：设置页按它逐条显示（有几条显示几条）
+    try { localStorage.setItem("ksjsb_sys_snapshot", JSON.stringify(r["系统"])); } catch (e) { }
     const map = { people: STORAGE_KEYS.people, leader: STORAGE_KEYS.leader, status4: STORAGE_KEYS.status4 };
     for (const k in map) {
       if (cSys[k]) continue;
@@ -786,13 +854,18 @@ function applyKX(r) {
 }
 
 let kxConflictsNow = [];
-// 把待人工处置的冲突记录 ID 落盘，主界面据此把卡片标红
+// 把待人工处置的冲突落盘：记录 ID + 系统行键，主界面/设置页据此标红
 function saveConflictIds() {
-  const ids = [];
+  const ids = [], sys = [];
   (kxConflictsNow || []).forEach(function (c) {
-    if (c && !c.系统 && c.id) ids.push(String(c.id));
+    if (!c) return;
+    if (c.系统) { if (c.键) sys.push(String(c.键)); }
+    else if (c.id) ids.push(String(c.id));
   });
-  try { localStorage.setItem("ksjsb_conflict_ids", JSON.stringify(ids)); } catch (e) { }
+  try {
+    localStorage.setItem("ksjsb_conflict_ids", JSON.stringify(ids));
+    localStorage.setItem("ksjsb_conflict_sys", JSON.stringify(sys));
+  } catch (e) { }
   notifyParentToRefresh();
 }
 function showKXConflicts(list) {
