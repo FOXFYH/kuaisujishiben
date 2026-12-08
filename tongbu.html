@@ -293,7 +293,7 @@ function totalSteps() {
       if (!r) continue;
       const s = Number(r._s) || 1, e = Number(r._e) || s;
       if (e > s) n += e - s;
-      else if (r._dirty || r.deleted) n += 1;
+      else if (r._dirty) n += 1;
     }
   } catch (e) { }
   ["cfg_people", "cfg_leader", "cfg_status4"].forEach(function (k) {
@@ -376,7 +376,7 @@ function renderState() {
     const arr = JSON.parse(localStorage.getItem(STORAGE_KEYS.records) || "[]") || [];
     for (let i = 0; i < arr.length; i++) {
       const r = arr[i];
-      if (r && (r._dirty || r.deleted || Number(r._s) !== Number(r._e))) dirty++;
+      if (r && (r._dirty || Number(r._s) !== Number(r._e))) dirty++;
     }
   } catch (e) { }
   el("stDirty").textContent = String(dirty);
