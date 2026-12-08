@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.07</title>
+<title>快速记事 v1.08</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -111,18 +111,21 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 }
 
 .record-time{
-  position:absolute;
-  right:0;
-  bottom:0;
   font-size:10px;
-  color:#333;
-  background:rgba(238,238,238, 0.7);
+  color:#666;
+  background:#f2f2f2;
   padding:2px 6px;
   border-radius:6px;
   line-height:1.3;
-  z-index:10;
-  pointer-events:none;
+  white-space:nowrap;
 }
+.record-foot{
+  display:flex;
+  align-items:center;
+  gap:4px;
+  margin-top:auto;
+}
+.record-foot .record-btns{flex:1;}
 
 .record-people{
   flex-grow:1;
@@ -504,6 +507,10 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 
 <div id="editPeopleModal" class="modal">
   <div class="modal-content">
+    <div style="display:flex;gap:6px;margin-bottom:10px;">
+      <button class="gray" style="flex:1;padding:6px;" onclick="editCopyRecord()">复制</button>
+      <button class="red" style="flex:1;padding:6px;" onclick="editDeleteRecord()">删除</button>
+    </div>
     <div class="modal-title">编辑记录</div>
     <textarea class="modal-textarea" id="editStatus" placeholder="修改状态标题" style="height:80px;resize:none;"></textarea>
     <select id="editLeaderSelect" style="margin-bottom:8px;width:100%;padding:8px;border-radius:6px;border:1px solid #ccc;"></select>
@@ -1609,6 +1616,23 @@ function openEditPeopleModal(index){
   showModal('editPeopleModal');
 }
 
+// 编辑界面顶部的快捷操作：复制 / 删除
+function editCopyRecord(){
+  if(currentEditIndex<0)return;
+  const rec=getRecords()[currentEditIndex];
+  if(rec)copyRecord(rec);
+}
+function editDeleteRecord(){
+  if(currentEditIndex<0)return;
+  if(!confirm("确定删除？"))return;
+  const data=getRecords();
+  const item=data.splice(currentEditIndex,1)[0];
+  addToTrash(item);
+  setRecords(data);
+  closeEditPeopleModal();
+  partialRefreshRecords();
+}
+
 function saveEditedPeople(){
   if(currentEditIndex===-1)return;
   const editStatus=document.getElementById("editStatus").value.trim();
@@ -1764,11 +1788,6 @@ function makeRecordItem(realIndex){
   titleBox.textContent=rec.status;
   header.appendChild(titleBox);
 
-  const timeBox=document.createElement("div");
-  timeBox.className="record-time";
-  timeBox.textContent=rec.time;
-  header.appendChild(timeBox);
-
   card.appendChild(header);
 
   const pw=document.createElement("div");pw.className="record-people";
@@ -1794,21 +1813,17 @@ function makeRecordItem(realIndex){
     card.appendChild(noteDiv);
   }
 
+  const foot=document.createElement("div");foot.className="record-foot";
   const btns=document.createElement("div");btns.className="record-btns";
   const editBtn=document.createElement("button");editBtn.className="gray";editBtn.textContent="编辑";
   editBtn.onclick=()=>openEditPeopleModal(realIndex);
-  const cpBtn=document.createElement("button");cpBtn.className="gray";cpBtn.textContent="复制";
-  cpBtn.onclick=()=>copyRecord(rec);
   const noteBtn=document.createElement("button");noteBtn.className="gray";noteBtn.textContent="备注";
   noteBtn.onclick=()=>openNoteModal(realIndex);
-  const delBtn=document.createElement("button");delBtn.className="red";delBtn.textContent="删除";
-  delBtn.onclick=()=>{
-    if(!confirm("确定删除？"))return;
-    const data=getRecords();const delItem=data.splice(realIndex,1)[0];
-    addToTrash(delItem);setRecords(data);partialRefreshRecords();
-  };
-  btns.append(editBtn,cpBtn,noteBtn,delBtn);
-  card.appendChild(btns);
+  btns.append(editBtn,noteBtn);
+  foot.appendChild(btns);
+  const timeBox=document.createElement("div");timeBox.className="record-time";timeBox.textContent=rec.time;
+  foot.appendChild(timeBox);
+  card.appendChild(foot);
   return card;
 }
 
@@ -1827,11 +1842,6 @@ function makeTrashItem(idx){
   titleBox.className="record-title";
   titleBox.textContent=rec.status;
   header.appendChild(titleBox);
-
-  const timeBox=document.createElement("div");
-  timeBox.className="record-time";
-  timeBox.textContent=rec.time;
-  header.appendChild(timeBox);
 
   card.appendChild(header);
 
@@ -1853,13 +1863,17 @@ function makeTrashItem(idx){
     card.appendChild(noteDiv);
   }
 
+  const foot=document.createElement("div");foot.className="record-foot";
   const btns=document.createElement("div");btns.className="record-btns";
   const restoreBtn=document.createElement("button");restoreBtn.className="red";restoreBtn.textContent="撤回";
   restoreBtn.onclick=()=>restoreFromTrash(idx);
   const delBtn=document.createElement("button");delBtn.className="red";delBtn.textContent="彻底删除";
   delBtn.onclick=()=>deleteFromTrash(idx);
   btns.append(restoreBtn,delBtn);
-  card.appendChild(btns);
+  foot.appendChild(btns);
+  const timeBox=document.createElement("div");timeBox.className="record-time";timeBox.textContent=rec.time;
+  foot.appendChild(timeBox);
+  card.appendChild(foot);
   return card;
 }
 
