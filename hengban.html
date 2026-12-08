@@ -1006,6 +1006,15 @@ function safeInt(v){const n=parseInt(v,10);return isNaN(n)?0:n;}
 function incLocalVersion() {
   if(!localStorage.getItem('yonghuID'))return;
   localStorage.setItem(BENDIBANBEN_KEY, String(safeInt(localStorage.getItem(BENDIBANBEN_KEY)) + 1));
+  notifyKxCheck();
+}
+
+// 本地已放行修改，立刻让同步面板做一次轻量核对（只带ID和起点号）
+function notifyKxCheck(){
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxCheck'},'*');
+  }catch(e){}
 }
 
 function getTrash(){if(!localStorage.getItem('yonghuID'))return[];try{return JSON.parse(localStorage.getItem(getCurrentTrashKey()))||[]}catch{return[]}}
@@ -1150,6 +1159,7 @@ function copyRecord(r){
 }
 
 function openEditPeopleModal(i){
+  notifyKxCheck(); // 开始编辑前，先核对当前页与云端是否一致
   currentEditIndex=i;
   const r=getRecords()[i];
   currentRecordPeopleMap={};
@@ -1204,7 +1214,7 @@ function saveEditedPeople(){
   alert('修改成功');
 }
 
-function openNoteModal(i){currentNoteIndex=i;document.getElementById('noteInput').value=(getRecords()[i]||{}).note||'';showModal('noteModal');}
+function openNoteModal(i){notifyKxCheck();currentNoteIndex=i;document.getElementById('noteInput').value=(getRecords()[i]||{}).note||'';showModal('noteModal');}
 function saveNote(){if(currentNoteIndex===-1)return;const rs=getRecords();rs[currentNoteIndex].note=document.getElementById('noteInput').value.trim();setRecords(rs);closeNoteModal();renderNotes();renderStarNotes();}
 
 function toggleStar(i){const rs=getRecords();rs[i].star=!rs[i].star;setRecords(rs);renderNotes();renderStarNotes();}
