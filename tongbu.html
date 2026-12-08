@@ -442,7 +442,9 @@ function renderKXLog() {
   try { arr = JSON.parse(localStorage.getItem(LOG_KEY) || "[]") || []; } catch (e) { arr = []; }
   if (!arr.length) { box.innerText = "暂无同步问答记录"; return; }
   const lines = [];
-  for (let i = Math.max(0, arr.length - 50); i < arr.length; i++) {
+  // 按记录时间（写入顺序即时间顺序）取最近 20 条，最新一条放最上面
+  const start = Math.max(0, arr.length - 20);
+  for (let i = arr.length - 1; i >= start; i--) {
     const x = arr[i];
     lines.push("[" + x.时间 + "] 第" + x.页码 + "页/" + x.每页 + "条 · 本次上行" + x.发送
       + "行 · 云端返回" + x.返回 + "条 · 共" + x.总数 + "条 · 耗时" + x.耗时 + "ms · 码" + x.码
