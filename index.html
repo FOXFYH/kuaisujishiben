@@ -451,10 +451,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 
 <div id="editPeopleModal" class="modal">
   <div class="modal-content">
-    <div style="display:flex;gap:6px;margin-bottom:10px;">
-      <button class="gray" style="flex:1;padding:6px;" onclick="editCopyRecord()">复制</button>
-      <button class="red" style="flex:1;padding:6px;" onclick="editDeleteRecord()">删除</button>
-    </div>
     <div class="modal-title">编辑记录</div>
     <textarea class="modal-textarea" id="editStatus" placeholder="修改状态标题" style="height:80px;resize:none;"></textarea>
     <select id="editLeaderSelect" style="margin-bottom:8px;width:100%;padding:8px;border-radius:6px;border:1px solid #ccc;"></select>
@@ -462,6 +458,10 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     <div class="btn-bar">
       <button onclick="saveEditedPeople()">保存修改</button>
       <button class="gray" onclick="closeEditPeopleModal()">取消</button>
+    </div>
+    <div style="display:flex;gap:6px;margin-top:10px;">
+      <button class="gray" style="flex:1;padding:6px;" onclick="editCopyRecord()">复制</button>
+      <button class="red" style="flex:1;padding:6px;" onclick="editDeleteRecord()">删除</button>
     </div>
   </div>
 </div>
