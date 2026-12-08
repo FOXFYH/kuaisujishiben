@@ -1672,7 +1672,7 @@ function makeRecordItem(realIndex){
   const timeBox=document.createElement("div");timeBox.className="record-time";timeBox.textContent=rec.time;
   foot.appendChild(timeBox);
   const noteBtn=document.createElement("button");noteBtn.className="gray";noteBtn.textContent="备注";
-  noteBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;";
+  noteBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;margin-left:auto;";
   noteBtn.onclick=()=>openNoteModal(realIndex);
   const editBtn=document.createElement("button");editBtn.className="gray";editBtn.textContent="编辑";
   editBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;";
