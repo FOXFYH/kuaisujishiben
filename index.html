@@ -15,22 +15,6 @@ body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;ma
   line-height:1.2;
 }
 
-.top-btn-bar{
-  display:flex;
-  gap:4px;
-  margin-bottom:8px;
-}
-.top-btn-bar button{
-  flex:1;
-  padding:8px;
-  font-size:14px;
-  border-radius:6px;
-  border:none;
-  background:#777;
-  color:#fff;
-  cursor:pointer;
-}
-
 .main-grid{display:grid;grid-template-columns:repeat(5,1fr);gap:3px;margin:0 0 8px 0}
 .item{padding:6px 4px;text-align:center;border:1px solid #ccc;border-radius:4px;background:#fff;font-size:13px;cursor:pointer}
 .item.active{background:#4CAF50;color:#fff;border-color:#4CAF50}
@@ -371,11 +355,6 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
     </div>
   </div>
   
-  <div class="top-btn-bar">
-    <button onclick="openPeopleEdit()">自定名单</button>
-    <button onclick="openStatusEdit()">自定选项</button>
-  </div>
-
   <div class="main-grid" id="mainGrid"></div>
 
   <div class="input-row">
@@ -545,6 +524,10 @@ window.addEventListener('message', function(e) {
     }
   } else if (e.data === 'loginSuccess') {
     hideLoginIframe();
+  } else if (e.data && e.data.type === 'kxOpenPeopleEdit') {
+    openPeopleEdit();          // 设置页「班级设置」里点自定名单
+  } else if (e.data && e.data.type === 'kxOpenStatusEdit') {
+    openStatusEdit();          // 设置页「班级设置」里点自定选项
   } else if (e.data.type === 'loginSyncReady') {
     // 接收同步iframe登录同步就绪通知
     console.log('同步iframe登录同步就绪');
@@ -603,6 +586,32 @@ function notifyKxCheck(){
   try{
     const f=document.getElementById('syncIframe');
     if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxCheck'},'*');
+  }catch(e){}
+}
+// 有人工操作：续期在线状态（3 秒内只报一次），下线后点一下即可恢复
+function markKxActive(){
+  const now=Date.now();
+  const last=Number(localStorage.getItem('ksjsb_active_sent')||0);
+  if(now-last<3000)return;
+  localStorage.setItem('ksjsb_active_sent',String(now));
+  localStorage.setItem('ksjsb_last_active_ts',String(now));
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxActive'},'*');
+  }catch(e){}
+}
+document.addEventListener('click',markKxActive,true);
+document.addEventListener('keydown',markKxActive,true);
+markKxActive();
+// 打开收藏夹：懒加载核对，顺带做一次全量同步（10 秒内只触发一次）
+function requestFavoritesSync(){
+  const now=Date.now();
+  const last=Number(localStorage.getItem('ksjsb_fav_sync_ts')||0);
+  if(now-last<10000)return;
+  localStorage.setItem('ksjsb_fav_sync_ts',String(now));
+  try{
+    const f=document.getElementById('syncIframe');
+    if(f&&f.contentWindow)f.contentWindow.postMessage({type:'kxFullSync'},'*');
   }catch(e){}
 }
 
@@ -1494,6 +1503,7 @@ function showStarPage(){
   document.querySelector(".star-page").style.display="block";
   document.querySelector(".trash-page").style.display="none";
   partialRefreshRecords();
+  requestFavoritesSync();   // 收藏夹懒加载核对：打开时才核对，并顺带全量同步
 }
 function showTrashPage(){
   document.querySelector(".main-page").style.display="none";
