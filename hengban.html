@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.17</title>
+<title>快速记事横版 v1.18</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -286,8 +286,8 @@ button.future{background:#999;color:white}
     <div class="func-area">
       <!-- 第1行 -->
       <button onclick="generate()">生成</button>
-      <input id="customInput" placeholder="手动输入标题">
-      <select id="leaderSelect"></select>
+      <input id="customInput" placeholder="手动输入标题" oninput="kxSaveDraft()">
+      <select id="leaderSelect" onchange="kxSaveDraft()"></select>
       <button class="gray" onclick="clearSelected()">重选</button>
       <div class="placeholder-tip">请选择 →</div>
       <button class="future">待开发</button>
@@ -295,10 +295,10 @@ button.future{background:#999;color:white}
 
       <!-- 第2行 -->
       <div></div>
-      <select id="lv1" onchange="loadLv2()"></select>
-      <select id="lv2" onchange="loadLv3()"></select>
-      <select id="lv3" onchange="loadLv4()"></select>
-      <select id="lv4"></select>
+      <select id="lv1" onchange="loadLv2();kxSaveDraft()"></select>
+      <select id="lv2" onchange="loadLv3();kxSaveDraft()"></select>
+      <select id="lv3" onchange="loadLv4();kxSaveDraft()"></select>
+      <select id="lv4" onchange="kxSaveDraft()"></select>
       <button class="future">待开发</button>
       <button class="gray" onclick="showAllPage()">全部</button>
 
@@ -1170,13 +1170,35 @@ function loadLv4(){
   Object.keys(node).forEach(k=>{const opt=document.createElement('option');opt.value=k;opt.textContent=k;s.appendChild(opt);});
 }
 
+const DRAFT_KEY="ksjsb_new_draft";
+function kxDraftPeople(){return [...document.querySelectorAll('#studentGrid .student-item.active')].map(i=>i.textContent)}
+function kxSaveDraft(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:''};
+  localStorage.setItem(DRAFT_KEY,JSON.stringify({title:g('customInput'),leader:g('leaderSelect'),lv1:g('lv1'),lv2:g('lv2'),lv3:g('lv3'),lv4:g('lv4'),people:kxDraftPeople()}));
+}
+function kxClearDraft(){localStorage.removeItem(DRAFT_KEY)}
+function kxDraftData(){try{return JSON.parse(localStorage.getItem(DRAFT_KEY)||'{}')||{}}catch(e){return{}}}
+function kxApplyDraftPeople(){
+  const names=kxDraftData().people||[];if(!names.length)return;
+  document.querySelectorAll('#studentGrid .student-item').forEach(i=>{i.classList.toggle('active',names.indexOf(i.textContent)>=0)});
+}
+function kxRestoreDraft(){
+  const d=kxDraftData();if(!d||!Object.keys(d).length)return;
+  const setSel=function(id,val){const s=document.getElementById(id);if(!s||!val)return false;for(const o of s.options){if(o.value===val){s.value=val;return true}}return false};
+  const t=document.getElementById('customInput');if(t&&d.title)t.value=d.title;
+  if(d.lv1&&setSel('lv1',d.lv1)){loadLv2();if(d.lv2&&setSel('lv2',d.lv2)){loadLv3();if(d.lv3&&setSel('lv3',d.lv3)){loadLv4();if(d.lv4)setSel('lv4',d.lv4)}}}
+  if(d.leader)setSel('leaderSelect',d.leader);
+  kxApplyDraftPeople();
+}
+
 function renderStudents(){
   const g=document.getElementById('studentGrid');g.innerHTML='';
   getPeople().forEach(n=>{
     const d=document.createElement('div');d.className='student-item';d.textContent=n;
-    d.onclick=()=>d.classList.toggle('active');
+    d.onclick=()=>{d.classList.toggle('active');kxSaveDraft()};
     g.appendChild(d);
   });
+  kxApplyDraftPeople();
 }
 
 function openPeopleEdit(){
@@ -1221,10 +1243,15 @@ function generate(){
   kxShowLocalNew(newId);
   document.getElementById('customInput').value='';
   document.getElementById('leaderSelect').selectedIndex=0;
-  clearSelected();loadLv1();renderNotes();alert('已生成');
+  clearSelected();renderNotes();alert('已生成');
 }
 
-function clearSelected(){document.querySelectorAll('#studentGrid .student-item.active').forEach(i=>i.classList.remove('active'));}
+function clearSelected(){
+  document.querySelectorAll('#studentGrid .student-item.active').forEach(i=>i.classList.remove('active'));
+  const t=document.getElementById('customInput');if(t)t.value='';
+  const l=document.getElementById('leaderSelect');if(l)l.selectedIndex=0;
+  loadLv1();kxClearDraft();
+}
 function loadMoreNotes(){showLimit+=20;renderNotes();}
 
 function copyRecord(r){
@@ -1506,6 +1533,7 @@ function renderAll(){
   renderStudents();
   loadLeaderSelect();
   loadLv1();
+  kxRestoreDraft();
   renderNotes();
   // 更新登录状态
   updateLoginStatus();
