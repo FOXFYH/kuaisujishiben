@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.17</title>
+<title>快速记事 v1.18</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -375,15 +375,15 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   <div class="main-grid" id="mainGrid"></div>
 
   <div class="input-row">
-    <input id="customInput" placeholder="手动输入标题" autocomplete="off">
-    <select id="leaderSelect"></select>
+    <input id="customInput" placeholder="手动输入标题" autocomplete="off" oninput="kxSaveDraft()">
+    <select id="leaderSelect" onchange="kxSaveDraft()"></select>
   </div>
 
   <div class="level-row">
-    <select id="lv1" onchange="loadLv2()"></select>
-    <select id="lv2" onchange="loadLv3()"></select>
-    <select id="lv3" onchange="loadLv4()"></select>
-    <select id="lv4"></select>
+    <select id="lv1" onchange="loadLv2();kxSaveDraft()"></select>
+    <select id="lv2" onchange="loadLv3();kxSaveDraft()"></select>
+    <select id="lv3" onchange="loadLv4();kxSaveDraft()"></select>
+    <select id="lv4" onchange="kxSaveDraft()"></select>
   </div>
 
   <div class="btn-bar">
@@ -1378,9 +1378,31 @@ function loadLv4(){
   sel.appendChild(emptyOpt);Object.keys(node).forEach(k=>{const o=document.createElement("option");o.value=k;o.textContent=k;sel.appendChild(o)});
 }
 
+const DRAFT_KEY="ksjsb_new_draft";
+function kxDraftPeople(){return [...document.querySelectorAll("#mainGrid .item.active")].map(x=>x.textContent)}
+function kxSaveDraft(){
+  const g=id=>{const e=document.getElementById(id);return e?e.value:""};
+  localStorage.setItem(DRAFT_KEY,JSON.stringify({title:g("customInput"),leader:g("leaderSelect"),lv1:g("lv1"),lv2:g("lv2"),lv3:g("lv3"),lv4:g("lv4"),people:kxDraftPeople()}));
+}
+function kxClearDraft(){localStorage.removeItem(DRAFT_KEY)}
+function kxDraftData(){try{return JSON.parse(localStorage.getItem(DRAFT_KEY)||"{}")||{}}catch(e){return{}}}
+function kxApplyDraftPeople(){
+  const names=kxDraftData().people||[];if(!names.length)return;
+  document.querySelectorAll("#mainGrid .item").forEach(x=>{x.classList.toggle("active",names.indexOf(x.textContent)>=0)});
+}
+function kxRestoreDraft(){
+  const d=kxDraftData();if(!d||!Object.keys(d).length)return;
+  const setSel=function(id,val){const s=document.getElementById(id);if(!s||!val)return false;for(const o of s.options){if(o.value===val){s.value=val;return true}}return false};
+  const t=document.getElementById("customInput");if(t&&d.title)t.value=d.title;
+  if(d.lv1&&setSel("lv1",d.lv1)){loadLv2();if(d.lv2&&setSel("lv2",d.lv2)){loadLv3();if(d.lv3&&setSel("lv3",d.lv3)){loadLv4();if(d.lv4)setSel("lv4",d.lv4)}}}
+  if(d.leader)setSel("leaderSelect",d.leader);
+  kxApplyDraftPeople();
+}
+
 function renderPeople(){
   const g=document.getElementById("mainGrid");g.innerHTML="";
-  getPeople().forEach(name=>{const d=document.createElement("div");d.className="item";d.textContent=name;d.onclick=()=>d.classList.toggle("active");g.appendChild(d)});
+  getPeople().forEach(name=>{const d=document.createElement("div");d.className="item";d.textContent=name;d.onclick=()=>{d.classList.toggle("active");kxSaveDraft()};g.appendChild(d)});
+  kxApplyDraftPeople();
 }
 
 function now(){
@@ -1464,12 +1486,17 @@ function generate(){
   kxShowLocalNew(newId);
   document.getElementById("customInput").value="";
   document.getElementById("leaderSelect").selectedIndex=0;
-  clearSelected();loadLv1();
+  clearSelected();
   partialRefreshRecords(); // 局部刷新
   alert("已生成");
 }
 
-function clearSelected(){document.querySelectorAll("#mainGrid .item.active").forEach(x=>x.classList.remove("active"))}
+function clearSelected(){
+  document.querySelectorAll("#mainGrid .item.active").forEach(x=>x.classList.remove("active"));
+  const t=document.getElementById("customInput");if(t)t.value="";
+  const l=document.getElementById("leaderSelect");if(l)l.selectedIndex=0;
+  loadLv1();kxClearDraft();
+}
 
 function showMore(){
   showLimit+=5;
@@ -1913,7 +1940,7 @@ function renderAll(){
   // 未登录时把本机残留一并清掉，避免手机端还能看到上次的学生名单
   if(!localStorage.getItem('yonghuID'))clearUserLocalData();
   mergeLeaderIntoPeople();   // 旧负责人行并入学生名单（一次性）
-  renderPeople();loadLeaderSelect();loadLv1();renderRecords();
+  renderPeople();loadLeaderSelect();loadLv1();kxRestoreDraft();renderRecords();
   // 更新登录状态
   updateLoginStatus();
   // 绑定登录点击事件
