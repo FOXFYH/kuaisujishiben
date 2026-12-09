@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.16</title>
+<title>快速记事横版 v1.17</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -106,8 +106,10 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
   overflow:hidden;
   height: 190px;
 }
-.note-card.dirty{background:#fff3e0;border-color:#ffb74d;}
-.note-card.conflict{background:#ffebee;border-color:#e57373;}
+.note-card.dirty{background:#ffe082;border-color:#ffb300;}
+.note-card.conflict{background:#ffb3b3;border-color:#e53935;}
+.note-card.dirty .note-note{background:#ffd54f;}
+.note-card.conflict .note-note{background:#ff8a80;}
 
 .note-header{
   position:relative;
