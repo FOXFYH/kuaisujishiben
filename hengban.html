@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.24</title>
+<title>快速记事横版 v1.25</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -1571,7 +1571,7 @@ function plainPageIds(){
   return ids.filter(id=>byId[id]!==undefined);
 }
 function plainLine(rec){
-  const names=(rec.people||[]).map(p=>p.name+(p.active?'':'(未)')).join('、');
+  const names=(rec.people||[]).filter(p=>p.active).map(p=>p.name).join('、');
   let s=rec.status||'';
   if(names)s+='（'+names+'）';
   if(rec.leader)s+=' 负责人：'+rec.leader;
@@ -1637,13 +1637,11 @@ function plainParseLine(line,old){
   let title=s,names=null;
   const p1=s.indexOf('（'),p2=s.lastIndexOf('）');
   if(p1>=0&&p2>p1){title=s.slice(0,p1);names=s.slice(p1+1,p2).split(/[、,，]/).map(x=>x.trim()).filter(Boolean);}
-  const oldMap={};(old.people||[]).forEach(p=>oldMap[p.name]=p);
-  const people=(names||[]).map(n=>{
-    const off=/[（(]未[)）]$/.test(n);
-    const nm=n.replace(/[（(]未[)）]$/,'').trim();
-    const o=oldMap[nm];
-    return {name:nm,active:off?false:(o?!!o.active:true),type:(o&&o.type)||'normal'};
-  }).filter(x=>x.name);
+  const mentioned={};
+  (names||[]).forEach(n=>{const nm=n.replace(/[（(]未[)）]$/,'').trim();if(nm)mentioned[nm]=1;});
+  const known={};
+  const people=(old.people||[]).map(p=>{known[p.name]=1;return {name:p.name,active:!!mentioned[p.name],type:p.type||'normal'};});
+  Object.keys(mentioned).forEach(nm=>{if(!known[nm])people.push({name:nm,active:true,type:'normal'});});
   return {status:title.trim()||old.status||'',leader:leader,note:note.trim(),people:people};
 }
 function plainValidateLine(line,i){
