@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.23</title>
+<title>快速记事 v1.24</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -242,8 +242,12 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   white-space:nowrap;
   overflow:hidden;
 }
-#plainBox.plain-full{position:fixed;left:5px;top:5px;right:5px;bottom:5px;background:#fff;z-index:10050;display:flex;flex-direction:column;padding:5px;border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,0.5)}
-#plainBox.plain-full #plainText{flex:1;height:auto;white-space:pre;overflow:auto}
+#plainBox{position:fixed;left:5px;top:5px;right:5px;bottom:5px;background:#fff;z-index:10040;display:none;flex-direction:column;padding:5px;border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,0.35)}
+#plainBox.plain-full{left:0;top:0;right:0;bottom:0;border-radius:0;box-shadow:none}
+#plainBox.plain-full #plainText{height:calc(100vh - 56px);white-space:pre}
+.plain-toolbar{display:flex;flex-wrap:wrap;gap:3px;align-items:center;margin-bottom:4px}
+.plain-toolbar button{padding:2px 6px;font-size:12px;flex:none}
+.plain-toolbar .sep{width:1px;height:16px;background:#ddd;margin:0 2px}
 
 #noteModal {
   z-index:9997;
@@ -403,12 +407,20 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   <div id="recentRecords"></div>
 
   <div id="plainBox" style="display:none;">
-    <div style="display:flex;gap:4px;margin-bottom:4px;">
-      <button class="gray" style="flex:1;padding:4px;" onclick="plainSave()">保存</button>
-      <button class="gray" style="flex:1;padding:4px;" id="plainFullBtn" onclick="plainToggleFull()">全屏</button>
-      <button class="gray" style="flex:none;padding:4px 10px;" onclick="togglePlain()">退出</button>
+    <div class="plain-toolbar">
+      <button class="gray" title="撤销" onclick="plainCmd('undo')">↶</button>
+      <button class="gray" title="重做" onclick="plainCmd('redo')">↷</button>
+      <span class="sep"></span>
+      <button class="gray" onclick="plainCmd('cut')">剪切</button>
+      <button class="gray" onclick="plainCmd('copy')">复制</button>
+      <button class="gray" onclick="plainCmd('paste')">粘贴</button>
+      <button class="gray" onclick="plainCmd('selectAll')">全选</button>
+      <span class="sep"></span>
+      <button class="gray" onclick="plainSave()">保存</button>
+      <button class="gray" id="plainFullBtn" onclick="plainToggleFull()">全屏</button>
+      <button class="gray" onclick="togglePlain()">退出</button>
     </div>
-    <textarea id="plainText" spellcheck="false" onmouseup="plainSaveSize()" ontouchend="plainSaveSize()" style="width:100%;height:420px;min-height:160px;max-width:100%;resize:both;padding:5px;font-size:13px;line-height:1.5;border:1px solid #ccc;border-radius:6px;white-space:pre-wrap;overflow:auto;"></textarea>
+    <textarea id="plainText" spellcheck="false" onmouseup="plainSaveSize()" ontouchend="plainSaveSize()" style="width:100%;height:calc(100vh - 96px);min-height:160px;resize:vertical;padding:5px;font-size:13px;line-height:1.5;border:1px solid #ccc;border-radius:6px;white-space:pre-wrap;overflow:auto;"></textarea>
   </div>
 
   <div style="display:flex;gap:10px;margin-top:8px;align-items:center;justify-content:center;">
@@ -1982,20 +1994,27 @@ function plainBuild(){
   plainIds=plainPageIds();
   return plainIds.map(id=>plainLine(m[id])).join("\n");
 }
+function plainCmd(cmd){
+  const ta=document.getElementById("plainText");if(!ta)return;
+  ta.focus();
+  if(cmd==="paste"&&navigator.clipboard&&navigator.clipboard.readText){
+    navigator.clipboard.readText().then(function(t){if(t)ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,"end")}).catch(function(){try{document.execCommand("paste")}catch(e){}});
+    return;
+  }
+  try{document.execCommand(cmd,false,null);}catch(e){}
+}
 function plainApplySize(){
   const ta=document.getElementById("plainText");if(!ta)return;
   try{const s=JSON.parse(localStorage.getItem("ksjsb_plain_size")||"{}")||{};
-    if(s.w>=200)ta.style.width=s.w+"px";
     if(s.h>=160)ta.style.height=s.h+"px";
   }catch(e){}
 }
 function plainSaveSize(){
   const ta=document.getElementById("plainText");if(!ta)return;
-  let w=ta.offsetWidth,h=ta.offsetHeight;
-  const sw=parseInt(ta.style.width,10),sh=parseInt(ta.style.height,10);
-  if((!w||w<50)&&sw)w=sw;
-  if((!h||h<50)&&sh)h=sh;
-  try{localStorage.setItem("ksjsb_plain_size",JSON.stringify({w:w,h:h}));}catch(e){}
+  let h=ta.offsetHeight;
+  const sh=parseInt(ta.style.height,10);
+  if(sh>0)h=sh;
+  try{localStorage.setItem("ksjsb_plain_size",JSON.stringify({h:h}));}catch(e){}
 }
 function togglePlain(){
   const box=document.getElementById("plainBox"),rec=document.getElementById("recentRecords");
