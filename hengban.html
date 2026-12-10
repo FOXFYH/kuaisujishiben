@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.18</title>
+<title>快速记事横版 v1.19</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -272,7 +272,7 @@ button.future{background:#999;color:white}
       设置 / 同步控制
       <button id="closeSyncBtn" style="background:#fff;color:#1890ff;border:none;border-radius:6px;padding:4px 10px;font-size:14px;cursor:pointer;" onclick="hideSyncIframe()">关闭</button>
     </div>
-    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=121"></iframe>
+    <iframe id="syncIframe" style="width:100%;height:calc(100% - 42px);border:none;" src="tongbu.html?v=122"></iframe>
   </div>
 
   <!-- 同步提醒悬浮窗：浮在左上角，1.5 秒自动撤下，不占版面 -->
@@ -1510,7 +1510,12 @@ function renderNotes(){
   const list=getRecords();const byId={};list.forEach((x,i)=>{if(x&&x.id)byId[x.id]=i;});
   curPage=parseInt(localStorage.getItem('ksjsb_page')||'1',10)||1;
   pageSize=parseInt(localStorage.getItem('ksjsb_size')||'10',10)===20?20:10;
-  readPageIds(curPage).forEach(id=>{if(byId[id]!==undefined)b.appendChild(makeNoteCard(byId[id]));});
+  const ids=readPageIds(curPage);
+  if(localStorage.getItem('ksjsb_edit_top')!=='1'){
+    const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
+    ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
+  }
+  ids.forEach(id=>{if(byId[id]!==undefined)b.appendChild(makeNoteCard(byId[id]));});
   updatePager();
 }
 function renderAllNotes(){
