@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.22</title>
+<title>快速记事横版 v1.23</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -325,7 +325,7 @@ button.future{background:#999;color:white}
       <button class="gray" style="flex:1;padding:4px;" id="plainFullBtn" onclick="plainToggleFull()">全屏</button>
       <button class="gray" style="flex:none;padding:4px 10px;" onclick="togglePlain()">退出</button>
     </div>
-    <textarea id="plainText" spellcheck="false" style="width:100%;height:460px;padding:5px;font-size:13px;line-height:1.5;border:1px solid #ccc;border-radius:6px;white-space:pre-wrap;overflow:auto;"></textarea>
+    <textarea id="plainText" spellcheck="false" onmouseup="plainSaveSize()" ontouchend="plainSaveSize()" style="width:100%;height:460px;min-height:160px;max-width:100%;resize:both;padding:5px;font-size:13px;line-height:1.5;border:1px solid #ccc;border-radius:6px;white-space:pre-wrap;overflow:auto;"></textarea>
   </div>
   <div style="display:flex;gap:10px;margin:8px 0;align-items:center;justify-content:center;width:105%;">
     <button class="gray" style="flex:none;padding:6px 14px;font-size:14px;" onclick="gotoPage(curPage-1)">◀</button>
@@ -1571,11 +1571,27 @@ function plainBuild(){
   plainIds=plainPageIds();
   return plainIds.map(id=>plainLine(m[id])).join('\n');
 }
+function plainApplySize(){
+  const ta=document.getElementById('plainText');if(!ta)return;
+  try{const s=JSON.parse(localStorage.getItem('ksjsb_plain_size')||'{}')||{};
+    if(s.w>=200)ta.style.width=s.w+'px';
+    if(s.h>=160)ta.style.height=s.h+'px';
+  }catch(e){}
+}
+function plainSaveSize(){
+  const ta=document.getElementById('plainText');if(!ta)return;
+  let w=ta.offsetWidth,h=ta.offsetHeight;
+  const sw=parseInt(ta.style.width,10),sh=parseInt(ta.style.height,10);
+  if((!w||w<50)&&sw)w=sw;
+  if((!h||h<50)&&sh)h=sh;
+  try{localStorage.setItem('ksjsb_plain_size',JSON.stringify({w:w,h:h}));}catch(e){}
+}
 function togglePlain(){
   const box=document.getElementById('plainBox'),rec=document.getElementById('notesContainer');
   plainOn=!plainOn;
   if(plainOn){
     document.getElementById('plainText').value=plainBuild();
+    plainApplySize();
     box.style.display='flex';rec.style.display='none';
   }else{
     box.style.display='none';rec.style.display='';
