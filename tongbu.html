@@ -125,6 +125,14 @@
     </div>
   </div>
 
+  <div class="section">
+    <label>🖼 界面设置</label>
+    <div class="config-row">
+      <label><input type="checkbox" id="editTopOn" style="width:auto;"> 编辑过的卡片自动置顶（默认关）</label>
+    </div>
+    <div style="font-size:12px;color:#666;margin-top:2px;">关：改过的卡片留在原位；开：改过的卡片自动排到最顶部。</div>
+  </div>
+
   <div class="btn-row">
     <button id="btnSync" class="btn-sync" onclick="doSync('', false)">🔄 立即同步</button>
     <button class="btn-refresh" onclick="refreshVersion()">🔁 刷新显示</button>
@@ -192,7 +200,7 @@
  * 配套云端脚本：快速记事.js v1.00
  * ========================================================================== */
 
-const JIAOBEN_BANBEN = "1.16"; // 面板版本；1.16：同步结果也推送到主界面悬浮提醒
+const JIAOBEN_BANBEN = "1.19"; // 面板版本（与云端脚本同版本号，改动一并 +0.01）
 const API_URL = "https://1408347752-dxgsap4qrj.ap-guangzhou.tencentscf.com";
 const WEBHOOK_URL = "https://www.kdocs.cn/api/v3/ide/file/cgB1g30d49xW/script/V2-350tGnoIv3cFg8GvJrrg7x/sync_task";
 
@@ -252,6 +260,11 @@ function uncondOnWanted() {
   return v === null ? true : v !== "0";
 }
 function setUncondOn(on) { localStorage.setItem(UNCOND_ON_KEY, on ? "1" : "0"); }
+const EDIT_TOP_KEY = "ksjsb_edit_top";
+function editTopWanted() {
+  return localStorage.getItem(EDIT_TOP_KEY) === "1";
+}
+function setEditTop(on) { localStorage.setItem(EDIT_TOP_KEY, on ? "1" : "0"); }
 function getLastActiveTs() {
   const t = Number(localStorage.getItem(ACTIVE_KEY) || 0);
   return t > 0 ? t : 0;
@@ -356,6 +369,8 @@ function loadSyncCfg() {
   if (c) c.checked = autoOnWanted();
   const u = document.getElementById("uncondOn");
   if (u) u.checked = uncondOnWanted();
+  const et = document.getElementById("editTopOn");
+  if (et) et.checked = editTopWanted();
 }
 function bindSyncCfg() {
   for (const id in CFG_KEYS) {
@@ -376,6 +391,12 @@ function bindSyncCfg() {
     setUncondOn(u.checked);
     refreshAutoTimer();
     renderState();
+  });
+  const et = document.getElementById("editTopOn");
+  if (et) et.addEventListener("change", function () {
+    setEditTop(et.checked);
+    notifyParentToRefresh();
+    setStatus(et.checked ? "已开启：编辑过的卡片自动置顶" : "已关闭：编辑过的卡片留在原位", "info");
   });
 }
 // 两个开关只要有一个开着，就保留定时器；都关才停
