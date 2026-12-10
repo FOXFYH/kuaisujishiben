@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事 v1.20</title>
+<title>快速记事 v1.21</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -242,6 +242,8 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   white-space:nowrap;
   overflow:hidden;
 }
+#plainBox.plain-full{position:fixed;left:5px;top:5px;right:5px;bottom:5px;background:#fff;z-index:10050;display:flex;flex-direction:column;padding:5px;border-radius:8px;box-shadow:0 0 0 9999px rgba(0,0,0,0.5)}
+#plainBox.plain-full #plainText{flex:1;height:auto;white-space:pre;overflow:auto}
 
 #noteModal {
   z-index:9997;
@@ -391,6 +393,7 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   <div class="btn-bar">
     <button onclick="generate()">生成</button>
     <button class="gray" onclick="clearSelected()">重选</button>
+    <button class="gray" onclick="togglePlain()">纯文</button>
     <div class="gap"></div>
     <button class="mini" onclick="showAllPage()" title="全部">全</button>
     <button class="mini" onclick="showStarPage()" title="收藏">★</button>
@@ -398,6 +401,15 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
   </div>
 
   <div id="recentRecords"></div>
+
+  <div id="plainBox" style="display:none;">
+    <div style="display:flex;gap:4px;margin-bottom:4px;">
+      <button class="gray" style="flex:1;padding:4px;" onclick="plainSave()">保存</button>
+      <button class="gray" style="flex:1;padding:4px;" id="plainFullBtn" onclick="plainToggleFull()">全屏</button>
+      <button class="gray" style="flex:none;padding:4px 10px;" onclick="togglePlain()">退出</button>
+    </div>
+    <textarea id="plainText" spellcheck="false" style="width:100%;height:420px;padding:5px;font-size:13px;line-height:1.5;border:1px solid #ccc;border-radius:6px;white-space:pre-wrap;overflow:auto;"></textarea>
+  </div>
 
   <div style="display:flex;gap:10px;margin-top:8px;align-items:center;justify-content:center;">
     <button class="gray" style="flex:none;padding:4px 12px;font-size:12px;" onclick="gotoPage(curPage-1)">◀</button>
@@ -1945,6 +1957,89 @@ function renderRecords(){
   const r2=document.getElementById("allRecords");
   if(r2){r2.innerHTML="";list.slice(0,20).forEach((_,i)=>r2.appendChild(makeRecordItem(i)));}
   updatePager();
+}
+
+let plainOn=false,plainIds=[];
+function plainPageIds(){
+  const list=getRecords();const byId={};list.forEach((x,i)=>{if(x&&x.id)byId[x.id]=i;});
+  const ids=readPageIds(curPage);
+  if(localStorage.getItem("ksjsb_edit_top")!=="1"){
+    const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
+    ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
+  }
+  return ids.filter(id=>byId[id]!==undefined);
+}
+function plainLine(rec){
+  const names=(rec.people||[]).map(p=>p.name+(p.active?"":"(未)")).join("、");
+  let s=rec.status||"";
+  if(names)s+="（"+names+"）";
+  if(rec.leader)s+=" 负责人："+rec.leader;
+  if(rec.note)s+=" 备注："+rec.note;
+  return s;
+}
+function plainBuild(){
+  const list=getRecords();const m={};list.forEach(r=>{if(r&&r.id)m[r.id]=r;});
+  plainIds=plainPageIds();
+  return plainIds.map(id=>plainLine(m[id])).join("\n");
+}
+function togglePlain(){
+  const box=document.getElementById("plainBox"),rec=document.getElementById("recentRecords");
+  plainOn=!plainOn;
+  if(plainOn){
+    document.getElementById("plainText").value=plainBuild();
+    box.style.display="flex";rec.style.display="none";
+  }else{
+    box.style.display="none";rec.style.display="";
+    box.classList.remove("plain-full");
+    const fb=document.getElementById("plainFullBtn");if(fb)fb.textContent="全屏";
+    renderRecords();
+  }
+}
+function plainToggleFull(){
+  const box=document.getElementById("plainBox");
+  box.classList.toggle("plain-full");
+  const fb=document.getElementById("plainFullBtn");
+  if(fb)fb.textContent=box.classList.contains("plain-full")?"退出全屏":"全屏";
+}
+function plainNormPeople(a){return (a||[]).map(x=>x.name+(x.active?"+":"-")).join("|");}
+function plainParseLine(line,old){
+  let s=line.replace(/\s+$/,"");
+  let note="";
+  const ni=s.indexOf(" 备注：");
+  if(ni>=0){note=s.slice(ni+4);s=s.slice(0,ni);}
+  let leader="";
+  const li=s.indexOf(" 负责人：");
+  if(li>=0){leader=s.slice(li+5).trim();s=s.slice(0,li);}
+  let title=s,names=null;
+  const p1=s.indexOf("（"),p2=s.lastIndexOf("）");
+  if(p1>=0&&p2>p1){title=s.slice(0,p1);names=s.slice(p1+1,p2).split(/[、,，]/).map(x=>x.trim()).filter(Boolean);}
+  const oldMap={};(old.people||[]).forEach(p=>oldMap[p.name]=p);
+  const people=(names||[]).map(n=>{
+    const off=/[（(]未[)）]$/.test(n);
+    const nm=n.replace(/[（(]未[)）]$/,"").trim();
+    const o=oldMap[nm];
+    return {name:nm,active:off?false:(o?!!o.active:true),type:(o&&o.type)||"normal"};
+  }).filter(x=>x.name);
+  return {status:title.trim()||old.status||"",leader:leader,note:note.trim(),people:people};
+}
+function plainSave(){
+  const ta=document.getElementById("plainText");
+  let lines=ta.value.split("\n").map(x=>x.replace(/\r$/,""));
+  while(lines.length&&!lines[lines.length-1].trim())lines.pop();
+  if(lines.length!==plainIds.length){alert("行数不对：当前页有 "+plainIds.length+" 条，现在是 "+lines.length+" 行。每条一行，不要留空行。");return;}
+  const list=getRecords();const idx={};list.forEach((r,i)=>{if(r&&r.id)idx[r.id]=i;});
+  let changed=0;
+  plainIds.forEach((id,k)=>{
+    const i=idx[id];if(i===undefined)return;
+    const old=list[i];const p=plainParseLine(lines[k],old);
+    const same=p.status===old.status&&p.leader===(old.leader||"")&&p.note===(old.note||"")&&plainNormPeople(p.people)===plainNormPeople(old.people);
+    if(same)return;
+    list[i]=Object.assign({},old,{status:p.status,leader:p.leader,note:p.note,people:p.people});
+    changed++;
+  });
+  if(!changed){alert("没有改动");return;}
+  setRecords(list);renderRecords();ta.value=plainBuild();
+  alert("已保存，改动 "+changed+" 条");
 }
 
 function renderStarPage(){
