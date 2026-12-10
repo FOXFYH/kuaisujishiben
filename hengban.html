@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>快速记事横版 v1.19</title>
+<title>快速记事横版 v1.20</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -32,17 +32,19 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
 }
 .student-grid {
   display: grid;
-  grid-template-columns: repeat(8,1fr);
+  grid-template-columns: repeat(5,minmax(0,1fr));
   gap: 6px;
 }
 .student-item{
-  padding:10px 6px;
+  padding:10px 2px;
   text-align:center;
   border:1px solid #ccc;
   border-radius:6px;
   background:#fff;
   font-size:14px;
   cursor:pointer;
+  white-space:nowrap;
+  overflow:hidden;
 }
 .student-item.active{
   background:#4CAF50;
@@ -194,13 +196,13 @@ button.future{background:#999;color:white}
 
 .modal{
   position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.5);
-  display:none;justify-content:center;align-items:center;padding:10px;z-index:9999;
+  display:none;justify-content:center;align-items:center;padding:5px;z-index:9999;
 }
 .modal-content{
-  background:#fff;border-radius:12px;width:100%;max-width:420px;padding:20px;
+  background:#fff;border-radius:12px;width:100%;max-width:420px;padding:5px;
 }
-.modal-title{font-weight:bold;margin-bottom:12px;font-size:16px}
-.modal-textarea{width:100%;height:180px;padding:10px;border-radius:6px;border:1px solid #ccc;margin-bottom:8px}
+.modal-title{font-weight:bold;margin-bottom:5px;font-size:16px}
+.modal-textarea{width:100%;height:180px;padding:5px;border-radius:6px;border:1px solid #ccc;margin-bottom:5px}
 #noteModal .modal-content{max-width:460px;max-height:92vh;overflow-y:auto}
 #noteInput{height:270px}
 .note-pn-title{font-size:12px;color:#666;margin:8px 0 4px}
@@ -211,8 +213,8 @@ button.future{background:#999;color:white}
 
 #previewModal{z-index:9999;}
 #editPeopleModal{z-index:9998;}
-#editPeopleGrid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:15px 0;max-height:300px;overflow-y:auto;padding:10px;border:1px solid #eee;border-radius:8px;}
-#editPeopleGrid .item{font-size:14px;padding:10px 4px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;text-align:center;}
+#editPeopleGrid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:3px;margin:5px 0;max-height:300px;overflow-y:auto;padding:5px;border:1px solid #eee;border-radius:8px;}
+#editPeopleGrid .item{font-size:11px;padding:4px 2px;border:1px solid #ccc;border-radius:6px;background:#fff;cursor:pointer;text-align:center;white-space:nowrap;overflow:hidden;}
 #editPeopleGrid .item:hover{background:#f5f5f5;}
 #editPeopleGrid .item.active{background:#4CAF50;color:#fff;border-color:#4CAF50;}
 #noteModal{z-index:9997;}
@@ -1191,6 +1193,20 @@ function kxRestoreDraft(){
   kxApplyDraftPeople();
 }
 
+function kxFitItems(box,sel){
+  if(!box)return;
+  const fit=function(){
+    box.querySelectorAll(sel).forEach(el=>{
+      el.style.fontSize='';
+      if(el.clientWidth<=0)return;
+      let fs=parseFloat(getComputedStyle(el).fontSize)||11,guard=0;
+      while(el.scrollWidth>el.clientWidth+1&&fs>6&&guard<24){fs-=0.5;el.style.fontSize=fs+'px';guard++;}
+    });
+  };
+  fit();
+  if(window.requestAnimationFrame)requestAnimationFrame(fit);
+  setTimeout(fit,120);
+}
 function renderStudents(){
   const g=document.getElementById('studentGrid');g.innerHTML='';
   getPeople().forEach(n=>{
@@ -1199,6 +1215,7 @@ function renderStudents(){
     g.appendChild(d);
   });
   kxApplyDraftPeople();
+  kxFitItems(g,'.student-item');
 }
 
 function openPeopleEdit(){
@@ -1282,6 +1299,7 @@ function openEditPeopleModal(i){
   const o=document.createElement('option');o.value='';o.textContent='不选负责人';s.appendChild(o);
   getLeaders().forEach(n=>{const opt=document.createElement('option');opt.value=n;opt.textContent=n;if(n===r.leader)opt.selected=true;s.appendChild(opt);});
   showModal('editPeopleModal');
+  kxFitItems(g,'.item');
 }
 
 // 编辑界面顶部的快捷操作：复制 / 删除
