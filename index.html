@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 v1.33</title>
+<title>班级快速记事本 v1.34</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -1832,7 +1832,10 @@ function makeRecordItem(realIndex){
   card.appendChild(header);
 
   const pw=document.createElement("div");pw.className="record-people";
-  rec.people.forEach((obj,i)=>{
+  const ppl=(rec.people||[]).map((obj,idx)=>({obj:obj,idx:idx}));
+  if(!rec.deleted&&kxTidyHas(rec.id))ppl.sort((a,b)=>(a.obj.active?0:1)-(b.obj.active?0:1));
+  ppl.forEach(pair=>{
+    const obj=pair.obj,i=pair.idx;
     const s=document.createElement("span");s.className="pill "+(obj.active?"active":"inactive");s.textContent=obj.name;
     if(!rec.deleted)s.onclick=()=>{
       if(!confirm("确定切换状态？"))return;
