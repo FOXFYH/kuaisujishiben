@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 v1.27</title>
+<title>班级快速记事本 v1.28</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -2012,7 +2012,7 @@ function plainLine(rec){
   if(names)s+="（"+names+"）";
   if(rec.leader)s+=" 负责人："+rec.leader;
   if(rec.note)s+=" 备注："+rec.note;
-  return s;
+  return "● "+s;
 }
 function plainBuild(){
   const list=getRecords();const m={};list.forEach(r=>{if(r&&r.id)m[r.id]=r;});
@@ -2063,7 +2063,7 @@ function plainToggleFull(){
 }
 function plainNormPeople(a){return (a||[]).map(x=>x.name+(x.active?"+":"-")).join("|");}
 function plainParseLine(line,old){
-  let s=line.replace(/\s+$/,"");
+  let s=line.replace(/\s+$/,"").replace(/^\s*[●•·]\s*/,"");
   let note="";
   const ni=s.indexOf(" 备注：");
   if(ni>=0){note=s.slice(ni+4);s=s.slice(0,ni);}
@@ -2081,8 +2081,10 @@ function plainParseLine(line,old){
   return {status:title.trim()||old.status||"",leader:leader,note:note.trim(),people:people};
 }
 function plainValidateLine(line,i){
-  const errs=[];const s=line.trim();
+  const errs=[];let s=line.trim();
   if(!s){errs.push("第"+i+"行：是空行");return errs;}
+  if(!/^[●•·]/.test(s))errs.push("第"+i+"行：行首缺少「●」");
+  s=s.replace(/^[●•·]\s*/,"");
   if(s.indexOf("负责人:")>=0||s.indexOf("备注:")>=0)errs.push("第"+i+"行：冒号请用中文全角：");
   const cnt=function(str,sub){let n=0,p=0;while((p=str.indexOf(sub,p))>=0){n++;p+=sub.length;}return n;};
   const leadN=cnt(s,"负责人："),noteN=cnt(s,"备注：");
