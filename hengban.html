@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 横版 v1.33</title>
+<title>班级快速记事本 横版 v1.34</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -1484,7 +1484,9 @@ function makeNoteCard(i,isTrash=false){
   const title=document.createElement('div');title.className='note-title';title.textContent=r.deleted?('删除中 · '+(r.status||'')):r.status;
   h.append(star,title);c.appendChild(h);
   const p=document.createElement('div');p.className='note-people';
-  r.people.forEach(o=>{
+  let ppl=r.people.slice();
+  if(!isTrash&&!r.deleted&&kxTidyHas(r.id))ppl.sort(function(a,b){return (a.active?0:1)-(b.active?0:1);});
+  ppl.forEach(o=>{
     const span=document.createElement('span');
     span.className='pill '+(o.active?'active':'inactive');
     span.textContent=o.name;
