@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 v1.26</title>
+<title>班级快速记事本 v1.27</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -1854,9 +1854,34 @@ function makeRecordItem(realIndex){
   const editBtn=document.createElement("button");editBtn.className="gray";editBtn.textContent="编辑";
   editBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;";
   editBtn.onclick=()=>openEditPeopleModal(realIndex);
+  const isConflict=rec.id&&cf.indexOf(String(rec.id))>=0;
+  if(!isConflict&&(rec._dirty||Number(rec._e)>Number(rec._s))){
+    const syncBtn=document.createElement("button");
+    syncBtn.className="sync-now";syncBtn.textContent="同步";
+    syncBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;background:#1976d2;color:#fff;margin-left:auto;";
+    syncBtn.onclick=()=>kxSyncNow(syncBtn);
+    foot.append(syncBtn);
+    noteBtn.style.marginLeft="0";
+  }
   foot.append(noteBtn,editBtn);
   card.appendChild(foot);
   return card;
+}
+
+function kxSyncNow(btn){
+  const f=document.getElementById("syncIframe");
+  if(!f||!f.contentWindow){alert("同步面板还没准备好，请稍后再试");return;}
+  if(btn){btn.textContent="同步中";btn.disabled=true;}
+  try{f.contentWindow.postMessage("triggerSync","*");}catch(e){
+    try{f.contentWindow.doSync("",false);}catch(e2){}
+  }
+  let n=0;
+  const t=setInterval(function(){
+    n++;
+    partialRefreshRecords();
+    const left=document.querySelector("#recentRecords .sync-now");
+    if(!left||n>=12)clearInterval(t);
+  },1200);
 }
 
 function makeTrashItem(idx){
