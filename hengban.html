@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 横版 v1.29</title>
+<title>班级快速记事本 横版 v1.30</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -335,7 +335,7 @@ button.future{background:#999;color:white}
       <button class="gray" title="重做" onclick="plainCmd('redo')">↷</button>
       <span class="sep"></span>
       <button class="gray" onclick="plainCmd('cut')">剪切</button>
-      <button class="gray" onclick="plainCmd('copy')">复制</button>
+      <button class="gray" title="未框选时复制全部" onclick="plainCmd('copy')">复制</button>
       <button class="gray" onclick="plainCmd('paste')">粘贴</button>
       <button class="gray" onclick="plainCmd('selectAll')">全选</button>
       <span class="sep"></span>
@@ -1625,9 +1625,23 @@ function plainBuild(){
   plainIds=plainPageIds();
   return plainIds.map(id=>plainLine(m[id])).join('\n');
 }
+function plainCopyAll(ta){
+  const s=ta.selectionStart,e=ta.selectionEnd;
+  let ok=false;
+  try{ta.select();ok=document.execCommand('copy');}catch(err){}
+  try{ta.setSelectionRange(s,e);}catch(err2){}
+  if(!ok&&navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(ta.value).catch(function(){});
+  }
+}
 function plainCmd(cmd){
   const ta=document.getElementById('plainText');if(!ta)return;
   ta.focus();
+  if(cmd==='copy'){
+    if(ta.selectionStart===ta.selectionEnd)plainCopyAll(ta);
+    else{try{document.execCommand('copy',false,null);}catch(e){}}
+    return;
+  }
   if(cmd==='paste'&&navigator.clipboard&&navigator.clipboard.readText){
     navigator.clipboard.readText().then(function(t){if(t)ta.setRangeText(t,ta.selectionStart,ta.selectionEnd,'end')}).catch(function(){try{document.execCommand('paste')}catch(e){}});
     return;
