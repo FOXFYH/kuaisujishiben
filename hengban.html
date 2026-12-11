@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 横版 v1.31</title>
+<title>班级快速记事本 横版 v1.32</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -1526,8 +1526,8 @@ function makeNoteCard(i,isTrash=false){
     e.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
     const tdy=document.createElement('button');tdy.className='gray';tdy.textContent='整理';
     tdy.style.cssText='flex:none;padding:4px 10px;font-size:13px;';
-    if(kxTidyOn){tdy.style.background='#4CAF50';tdy.style.color='#fff';}
-    tdy.onclick=()=>{kxTidyOn=!kxTidyOn;renderNotes();};
+    if(kxTidyHas(r.id)){tdy.style.background='#4CAF50';tdy.style.color='#fff';}
+    tdy.onclick=()=>{kxTidyToggle(r.id);renderNotes();};
     const cf2=kxConflictIds();
     const clash=r.id&&cf2.indexOf(String(r.id))>=0;
     if(!clash&&(r._dirty||Number(r._e)>Number(r._s))){
@@ -1602,26 +1602,26 @@ function renderNotes(){
     const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
     ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
   }
-  const ids2=kxTidySort(ids,list,byId);
+  const ids2=kxTidySort(ids);
   ids2.forEach(id=>{if(byId[id]!==undefined)b.appendChild(makeNoteCard(byId[id]));});
   updatePager();
 }
-let kxTidyOn=false;
-function kxTidyUnchanged(r){
-  if(!r)return true;
-  const ps=r.people||[];
-  if(!ps.length)return true;
-  return ps.every(function(x){return x.active;});
+let kxTidyIds=[];
+try{kxTidyIds=JSON.parse(localStorage.getItem('ksjsb_tidy_ids')||'[]')||[];}catch(e){kxTidyIds=[];}
+function kxTidyHas(id){return kxTidyIds.indexOf(String(id))>=0;}
+function kxTidyToggle(id){
+  if(!id)return;
+  const k=String(id);
+  const i=kxTidyIds.indexOf(k);
+  if(i>=0)kxTidyIds.splice(i,1);else kxTidyIds.push(k);
+  try{localStorage.setItem('ksjsb_tidy_ids',JSON.stringify(kxTidyIds));}catch(e){}
 }
-function kxTidySort(ids,list,byId){
-  if(!kxTidyOn)return ids;
-  const a=[],b=[];
-  ids.forEach(function(id){
-    const i=byId[id];
-    const r=(i!==undefined)?list[i]:null;
-    (kxTidyUnchanged(r)?a:b).push(id);
-  });
-  return a.concat(b);
+function kxTidySort(ids){
+  if(!kxTidyIds.length)return ids;
+  const pin=[],rest=[];
+  ids.forEach(function(id){(kxTidyIds.indexOf(String(id))>=0?pin:rest).push(id);});
+  pin.sort(function(a,b){return kxTidyIds.indexOf(String(a))-kxTidyIds.indexOf(String(b));});
+  return pin.concat(rest);
 }
 
 let plainOn=false,plainIds=[];
