@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 v1.28</title>
+<title>班级快速记事本 v1.29</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -73,6 +73,13 @@ button.star{background:#FFB800;color:#222;font-weight:bold}
 }
 .record-card.dirty .record-note{background:#ffd54f;}
 .record-card.conflict .record-note{background:#ff8a80;}
+.record-card.deleting{background:#37474f;border-color:#263238}
+.record-card.deleting .record-title{color:#eceff1}
+.record-card.deleting .record-time{background:#546e7a;color:#eceff1}
+.record-card.deleting .pill.active{background:#607d8b;color:#fff;border-color:#607d8b}
+.record-card.deleting .pill.inactive{background:#455a64;color:#b0bec5;border-color:#455a64}
+.record-card.deleting .pill.leader{background:#455a64;color:#90caf9;border-color:#90caf9}
+.record-card.deleting .record-note{background:#455a64;color:#cfd8dc}
 
 .record-header{
   position:relative;
@@ -1464,7 +1471,8 @@ function now14(){
     +String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0");
 }
 function stripMeta(x){const c=Object.assign({},x);delete c.updatedAt;delete c._s;delete c._e;return c;}
-function getRecords(){if(!localStorage.getItem('yonghuID'))return[];try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
+function isPendingDelete(x){return !!(x&&x.deleted&&(x._dirty||Number(x._e)>Number(x._s)));}
+function getRecords(){if(!localStorage.getItem('yonghuID'))return[];try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&(!x.deleted||isPendingDelete(x)))}catch{return[]}}
 function setRecords(r){
   const prev=[];
   try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];for(let i=0;i<a.length;i++)prev.push(a[i]);}catch(e){}
@@ -1804,7 +1812,8 @@ function makeRecordItem(realIndex){
   const records=getRecords();const rec=records[realIndex];
   const card=document.createElement("div");card.className="record-card";
   const cf=kxConflictIds();
-  if(rec.id && cf.indexOf(String(rec.id))>=0)card.className="record-card conflict";
+  if(rec.deleted)card.className="record-card deleting";
+  else if(rec.id && cf.indexOf(String(rec.id))>=0)card.className="record-card conflict";
   else if(rec._dirty || Number(rec._e)>Number(rec._s))card.className="record-card dirty";
 
   const header=document.createElement("div");header.className="record-header";
@@ -1812,12 +1821,12 @@ function makeRecordItem(realIndex){
   const starBtn=document.createElement("div");
   starBtn.className="record-star";
   starBtn.textContent=rec.star?"★":"☆";
-  starBtn.onclick=()=>toggleStar(realIndex);
+  if(!rec.deleted)starBtn.onclick=()=>toggleStar(realIndex);
   header.appendChild(starBtn);
 
   const titleBox=document.createElement("div");
   titleBox.className="record-title";
-  titleBox.textContent=rec.status;
+  titleBox.textContent=rec.deleted?("删除中 · "+(rec.status||"")):rec.status;
   header.appendChild(titleBox);
 
   card.appendChild(header);
@@ -1825,7 +1834,7 @@ function makeRecordItem(realIndex){
   const pw=document.createElement("div");pw.className="record-people";
   rec.people.forEach((obj,i)=>{
     const s=document.createElement("span");s.className="pill "+(obj.active?"active":"inactive");s.textContent=obj.name;
-    s.onclick=()=>{
+    if(!rec.deleted)s.onclick=()=>{
       if(!confirm("确定切换状态？"))return;
       rec.people[i].active=!rec.people[i].active;
       const all=getRecords();all[realIndex].people=rec.people;setRecords(all);partialRefreshRecords();
@@ -1848,6 +1857,15 @@ function makeRecordItem(realIndex){
   const foot=document.createElement("div");foot.className="record-foot";
   const timeBox=document.createElement("div");timeBox.className="record-time";timeBox.textContent=rec.time;
   foot.appendChild(timeBox);
+  if(rec.deleted){
+    const delSync=document.createElement("button");
+    delSync.className="sync-now";delSync.textContent="同步";
+    delSync.style.cssText="flex:none;padding:2px 8px;font-size:12px;background:#1976d2;color:#fff;margin-left:auto;";
+    delSync.onclick=()=>kxSyncNow(delSync);
+    foot.appendChild(delSync);
+    card.appendChild(foot);
+    return card;
+  }
   const noteBtn=document.createElement("button");noteBtn.className="gray";noteBtn.textContent="备注";
   noteBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;margin-left:auto;";
   noteBtn.onclick=()=>openNoteModal(realIndex);
@@ -2004,7 +2022,7 @@ function plainPageIds(){
     const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
     ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
   }
-  return ids.filter(id=>byId[id]!==undefined);
+  return ids.filter(id=>{const i=byId[id];return i!==undefined&&!list[i].deleted;});
 }
 function plainLine(rec){
   const names=(rec.people||[]).filter(p=>p.active).map(p=>p.name).join("、");
