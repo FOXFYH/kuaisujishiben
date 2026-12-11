@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 横版 v1.32</title>
+<title>班级快速记事本 横版 v1.33</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -1602,7 +1602,7 @@ function renderNotes(){
     const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
     ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
   }
-  const ids2=kxTidySort(ids);
+  const ids2=ids;
   ids2.forEach(id=>{if(byId[id]!==undefined)b.appendChild(makeNoteCard(byId[id]));});
   updatePager();
 }
@@ -1615,13 +1615,6 @@ function kxTidyToggle(id){
   const i=kxTidyIds.indexOf(k);
   if(i>=0)kxTidyIds.splice(i,1);else kxTidyIds.push(k);
   try{localStorage.setItem('ksjsb_tidy_ids',JSON.stringify(kxTidyIds));}catch(e){}
-}
-function kxTidySort(ids){
-  if(!kxTidyIds.length)return ids;
-  const pin=[],rest=[];
-  ids.forEach(function(id){(kxTidyIds.indexOf(String(id))>=0?pin:rest).push(id);});
-  pin.sort(function(a,b){return kxTidyIds.indexOf(String(a))-kxTidyIds.indexOf(String(b));});
-  return pin.concat(rest);
 }
 
 let plainOn=false,plainIds=[];
