@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 横版 v1.28</title>
+<title>班级快速记事本 横版 v1.29</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;width:1440px;max-width:95vw;margin:0;}
@@ -112,6 +112,12 @@ body{margin:0;padding:10px;background:#f6f6f6;font-family:system-ui,sans-serif;w
 .note-card.conflict{background:#ffb3b3;border-color:#e53935;}
 .note-card.dirty .note-note{background:#ffd54f;}
 .note-card.conflict .note-note{background:#ff8a80;}
+.note-card.deleting{background:#37474f;border-color:#263238}
+.note-card.deleting .note-title{color:#eceff1}
+.note-card.deleting .note-time{background:#546e7a;color:#eceff1}
+.note-card.deleting .pill.active{background:#607d8b;color:#fff;border-color:#607d8b}
+.note-card.deleting .pill.inactive{background:#455a64;color:#b0bec5;border-color:#455a64}
+.note-card.deleting .note-note{background:#455a64;color:#cfd8dc}
 
 .note-header{
   position:relative;
@@ -1127,7 +1133,8 @@ function getStatusTree(){
 
 function now14(){const d=new Date();return d.getFullYear()+String(d.getMonth()+1).padStart(2,"0")+String(d.getDate()).padStart(2,"0")+String(d.getHours()).padStart(2,"0")+String(d.getMinutes()).padStart(2,"0")+String(d.getSeconds()).padStart(2,"0")}
 function stripMeta(x){const c=Object.assign({},x);delete c.updatedAt;delete c._s;delete c._e;return c}
-function getRecords(){if(!localStorage.getItem('yonghuID'))return[];try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&!x.deleted)}catch{return[]}}
+function isPendingDelete(x){return !!(x&&x.deleted&&(x._dirty||Number(x._e)>Number(x._s)));}
+function getRecords(){if(!localStorage.getItem('yonghuID'))return[];try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];return a.filter(x=>x&&(!x.deleted||isPendingDelete(x)))}catch{return[]}}
 function setRecords(r){
   const prev=[];
   try{const a=JSON.parse(localStorage.getItem(STORAGE_KEY))||[];for(let i=0;i<a.length;i++)prev.push(a[i]);}catch(e){}
@@ -1467,20 +1474,21 @@ function makeNoteCard(i,isTrash=false){
   const c=document.createElement('div');c.className='note-card';
   if(!isTrash){
     const cf=kxConflictIds();
-    if(r.id && cf.indexOf(String(r.id))>=0)c.className='note-card conflict';
+    if(r.deleted)c.className='note-card deleting';
+    else if(r.id && cf.indexOf(String(r.id))>=0)c.className='note-card conflict';
     else if(r._dirty || Number(r._e)>Number(r._s))c.className='note-card dirty';
   }
   const h=document.createElement('div');h.className='note-header';
   const star=document.createElement('div');star.className='note-star';star.textContent=r.star?'★':'☆';
-  if(!isTrash)star.onclick=()=>toggleStar(i);
-  const title=document.createElement('div');title.className='note-title';title.textContent=r.status;
+  if(!isTrash&&!r.deleted)star.onclick=()=>toggleStar(i);
+  const title=document.createElement('div');title.className='note-title';title.textContent=r.deleted?('删除中 · '+(r.status||'')):r.status;
   h.append(star,title);c.appendChild(h);
   const p=document.createElement('div');p.className='note-people';
   r.people.forEach(o=>{
     const span=document.createElement('span');
     span.className='pill '+(o.active?'active':'inactive');
     span.textContent=o.name;
-    if(!isTrash)span.onclick=()=>{
+    if(!isTrash&&!r.deleted)span.onclick=()=>{
       if(confirm(`确定要${o.active ? '取消' : '激活'} ${o.name}吗？`)){
         o.active=!o.active;
         setRecords(rs);
@@ -1504,6 +1512,14 @@ function makeNoteCard(i,isTrash=false){
     b.append(res,del);
     foot.appendChild(b);
   }else{
+    if(r.deleted){
+      const sb=document.createElement('button');sb.className='sync-now';sb.textContent='同步';
+      sb.style.cssText='flex:none;padding:4px 10px;font-size:13px;background:#1976d2;color:#fff;margin-left:auto;';
+      sb.onclick=()=>kxSyncNow(sb);
+      foot.appendChild(sb);
+      c.appendChild(foot);
+      return c;
+    }
     const n=document.createElement('button');n.className='gray';n.textContent='备注';n.onclick=()=>openNoteModal(i);
     n.style.cssText='flex:none;padding:4px 10px;font-size:13px;margin-left:auto;';
     const e=document.createElement('button');e.className='gray';e.textContent='编辑';e.onclick=()=>openEditPeopleModal(i);
@@ -1594,7 +1610,7 @@ function plainPageIds(){
     const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
     ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
   }
-  return ids.filter(id=>byId[id]!==undefined);
+  return ids.filter(id=>{const i=byId[id];return i!==undefined&&!list[i].deleted;});
 }
 function plainLine(rec){
   const names=(rec.people||[]).filter(p=>p.active).map(p=>p.name).join('、');
