@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <meta charset="utf-8" name="viewport" content="width=device-width, initial-scale=1.0">
-<title>班级快速记事本 v1.30</title>
+<title>班级快速记事本 v1.31</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;padding:6px;background:#f6f6f6;font-family:system-ui,sans-serif;max-width:420px;margin:0 auto}
@@ -1872,16 +1872,25 @@ function makeRecordItem(realIndex){
   const editBtn=document.createElement("button");editBtn.className="gray";editBtn.textContent="编辑";
   editBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;";
   editBtn.onclick=()=>openEditPeopleModal(realIndex);
+  const tidyBtn=document.createElement("button");tidyBtn.className="gray";tidyBtn.textContent="整理";
+  tidyBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;";
+  if(kxTidyOn){tidyBtn.style.background="#4CAF50";tidyBtn.style.color="#fff";}
+  tidyBtn.onclick=()=>{kxTidyOn=!kxTidyOn;partialRefreshRecords();};
   const isConflict=rec.id&&cf.indexOf(String(rec.id))>=0;
+  const btns=[];
   if(!isConflict&&(rec._dirty||Number(rec._e)>Number(rec._s))){
     const syncBtn=document.createElement("button");
     syncBtn.className="sync-now";syncBtn.textContent="同步";
-    syncBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;background:#1976d2;color:#fff;margin-left:auto;";
+    syncBtn.style.cssText="flex:none;padding:2px 8px;font-size:12px;background:#1976d2;color:#fff;";
     syncBtn.onclick=()=>kxSyncNow(syncBtn);
-    foot.append(syncBtn);
+    btns.push(syncBtn);
     noteBtn.style.marginLeft="0";
+  }else{
+    noteBtn.style.marginLeft="0";
+    tidyBtn.style.marginLeft="auto";
   }
-  foot.append(noteBtn,editBtn);
+  btns.push(tidyBtn,noteBtn,editBtn);
+  foot.append.apply(foot,btns);
   card.appendChild(foot);
   return card;
 }
@@ -1997,16 +2006,35 @@ function kxShowLocalNew(id){
   localStorage.setItem("ksjsb_total",String(t+1));
 }
 
+let kxTidyOn=false;
+function kxTidyUnchanged(r){
+  if(!r)return true;
+  const ps=r.people||[];
+  if(!ps.length)return true;
+  return ps.every(function(x){return x.active;});
+}
+function kxTidySort(ids,list,byId){
+  if(!kxTidyOn)return ids;
+  const a=[],b=[];
+  ids.forEach(function(id){
+    const i=byId[id];
+    const r=(i!==undefined)?list[i]:null;
+    (kxTidyUnchanged(r)?a:b).push(id);
+  });
+  return a.concat(b);
+}
+
 function renderRecords(){
   const list=getRecords();
   const byId={};list.forEach((x,i)=>{if(x&&x.id)byId[x.id]=i;});
   curPage=parseInt(localStorage.getItem("ksjsb_page")||"1",10)||1;
   pageSize=parseInt(localStorage.getItem("ksjsb_size")||"10",10)===20?20:10;
-  const ids=readPageIds(curPage);
+  let ids=readPageIds(curPage);
   if(localStorage.getItem("ksjsb_edit_top")!=="1"){
     const rk=id=>{const i=byId[id];const r=(i!==undefined?list[i]:null)||{};return String(r.time||r.id||id);};
     ids.sort((a,b)=>{const ta=rk(a),tb=rk(b);if(ta===tb)return String(b).localeCompare(String(a));return tb.localeCompare(ta);});
   }
+  ids=kxTidySort(ids,list,byId);
   const r1=document.getElementById("recentRecords");
   if(r1){r1.innerHTML="";ids.forEach(id=>{if(byId[id]!==undefined)r1.appendChild(makeRecordItem(byId[id]));});}
   const r2=document.getElementById("allRecords");
